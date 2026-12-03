@@ -206,7 +206,7 @@ struct FormulaHelpSheet: View {
       }
       suggestion = written
     } catch {
-      failure = "Couldn't write a formula: \(error.localizedDescription)"
+      failure = FormulaHelper.message(for: error)
     }
   }
 
@@ -226,7 +226,7 @@ struct FormulaHelpSheet: View {
         try await FormulaHelper.explain(
           formula, cell: cell, context: viewModel.formulaHelpContext()))
     } catch {
-      failure = "Couldn't explain it: \(error.localizedDescription)"
+      failure = FormulaHelper.message(for: error)
     }
   }
 }

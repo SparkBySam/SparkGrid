@@ -3,24 +3,41 @@ import FileFormats
 import Foundation
 import GridCore
 import Model
+import NumberFormat
 import XCTest
 
 /// Short dates, fractions and error codes typed into a cell, against what Excel 16.115 stored
 /// for the same typing (value and number format, asked by AppleScript on Nov 20, 2026).
 @MainActor
 final class ShortDateFractionErrorTests: XCTestCase {
+  /// Serials as Excel 16.115 stored them; formats show the date as it was typed (Sam, Nov 28:
+  /// 11/28 should not turn into 28-Nov), where Excel shows `d-mmm` for all of them.
   func testShortDatesAsExcelReadsThemIn2026() {
     let excel: [(String, Int?, String?)] = [
-      ("3/4", 46085, "d-mmm"), ("15-Mar", 46096, "d-mmm"), ("Mar 15", 46096, "d-mmm"),
-      ("Mar-15", 46096, "d-mmm"), ("15 Mar", 46096, "d-mmm"), ("March 15", 46096, "d-mmm"),
-      ("1/2", 46024, "d-mmm"), ("1 /2", 46024, "d-mmm"), ("12/31", 46387, "d-mmm"),
-      ("4-Jul", 46207, "d-mmm"), ("2/30", 10990, "mmm-yy"), ("1-2", 46024, "d-mmm"),
+      ("3/4", 46085, "m/d"), ("15-Mar", 46096, "d-mmm"), ("Mar 15", 46096, "mmm d"),
+      ("Mar-15", 46096, "mmm-d"), ("15 Mar", 46096, "d mmm"), ("March 15", 46096, "mmmm d"),
+      ("1/2", 46024, "m/d"), ("1 /2", 46024, "m/d"), ("12/31", 46387, "m/d"),
+      ("4-Jul", 46207, "d-mmm"), ("2/30", 10990, "m/yy"), ("1-2", 46024, "m-d"),
+      ("11/28", 46354, "m/d"), ("03/04", 46085, "mm/dd"), ("July 4", 46207, "mmmm d"),
       ("31/12", nil, nil), ("13/1", nil, nil), ("abc", nil, nil),
     ]
     for (text, serial, code) in excel {
       let found = TypedEntry.shortDate(text, year: 2026)
       XCTAssertEqual(found?.serial, serial, text)
       XCTAssertEqual(found?.formatCode, code, text)
+    }
+  }
+
+  /// Each short date is drawn as it was typed.
+  func testShortDatesShowAsTyped() {
+    for text in ["11/28", "3/4", "03/04", "15-Mar", "Mar 15", "15 Mar", "March 15", "2/30", "1-2"] {
+      guard let found = TypedEntry.shortDate(text, year: 2026) else {
+        XCTFail(text)
+        continue
+      }
+      let shown = ExcelFormatCode.render(
+        Double(found.serial), code: found.formatCode, fractionDigits: nil)
+      XCTAssertEqual(shown, .text(text), text)
     }
   }
 
@@ -51,7 +68,7 @@ final class ShortDateFractionErrorTests: XCTestCase {
     let year = Calendar.current.component(.year, from: Date())
     let march4 = TypedEntry.shortDate("3/4", year: year)?.serial
     XCTAssertEqual(typed("3/4").literalValue, .number(Double(march4 ?? 0)))
-    XCTAssertEqual(typed("3/4").format?.formatCode, "d-mmm")
+    XCTAssertEqual(typed("3/4").format?.formatCode, "m/d")
     XCTAssertEqual(typed("1 1/2").literalValue, .number(1.5))
     XCTAssertEqual(typed("1 1/2").format?.formatCode, "# ?/?")
     XCTAssertEqual(typed("#n/a").literalValue, .error(.na))

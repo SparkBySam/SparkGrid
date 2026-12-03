@@ -645,6 +645,14 @@ final class SpreadsheetGridNSView: NSView {
   private var tileCaptureGeneration = 0
   private var tileFillEpoch: CFAbsoluteTime = 0
   private var tileImageCache: [TileImageKey: TileImageEntry] = [:]
+  /// Bumped each time the column or row positions are worked out again.
+  private var layoutStamp = 0
+  /// The column and row positions the background pictures are drawn with, as last given to
+  /// `tileValues`, and the `layoutStamp` they were checked at.
+  private var tileGeometryColumns: [CGFloat] = []
+  private var tileGeometryRows: [CGFloat] = []
+  private var tileGeometryZoom: CGFloat = 0
+  private var tileGeometryStamp = -1
   private var tileCacheBytes = 0
   private var tileCacheClock: UInt64 = 0
   private(set) var testingMaxTileFillSeconds: TimeInterval = 0
@@ -1666,6 +1674,7 @@ final class SpreadsheetGridNSView: NSView {
     for col in 0..<count {
       offsets[col + 1] = offsets[col] + columnWidth(at: col)
     }
+    layoutStamp &+= 1
     cachedColumnOffsets = offsets
     cachedColumnCount = count
     cachedColumnLayoutRevision = revision
@@ -1691,6 +1700,7 @@ final class SpreadsheetGridNSView: NSView {
     for row in 0..<count {
       offsets[row + 1] = offsets[row] + rowHeight(at: row)
     }
+    layoutStamp &+= 1
     cachedRowOffsets = offsets
     cachedRowCount = count
     cachedRowLayoutRevision = revision
@@ -4417,6 +4427,7 @@ final class SpreadsheetGridNSView: NSView {
     let columns = columnOffsetsCovering(sheet, existing: columnOffsets(), zoom: zoomScale)
     let rows = rowOffsetsCovering(sheet, existing: rowOffsets(), zoom: zoomScale)
     let zoom = zoomScale
+    noteTileGeometry(columns: columns, rows: rows, zoom: zoom)
     let palette = paletteResolvedOnMainThread()
     let dark = palette.isDark
     let background = resolvedDrawColor(palette.canvas)
@@ -4468,6 +4479,7 @@ final class SpreadsheetGridNSView: NSView {
     requestedAt: CFAbsoluteTime,
     notifyMain: Bool = false
   ) {
+    keepTileGeometryCurrent()
     let scroll = CGPoint(
       x: spec.scrollsX ? contentOrigin.x : scrollOrigin.x,
       y: spec.scrollsY ? contentOrigin.y : scrollOrigin.y
@@ -4889,7 +4901,57 @@ final class SpreadsheetGridNSView: NSView {
     scrollVelocity = CGPoint(x: delta.x / dt, y: delta.y / dt)
   }
 
+  private func noteTileGeometry(columns: [CGFloat], rows: [CGFloat], zoom: CGFloat) {
+    tileGeometryColumns = columns
+    tileGeometryRows = rows
+    tileGeometryZoom = zoom
+    tileGeometryStamp = layoutStamp
+  }
+
+  /// Keeps the background pictures to the columns and rows as they are now. Dragging a column
+  /// edge changes the sheet without the reload a structure change brings, so pictures went on
+  /// being drawn, cached and shown at the old width under the new headers (1.7, Sam, Nov 25).
+  /// When the positions differ, the pictures drawn with the old ones are dropped, drawings still
+  /// on their way are ignored, and a fresh warm-up is asked for.
+  private func keepTileGeometryCurrent() {
+    guard tileCapture == nil, drawColumnOffsets == nil, let viewModel else { return }
+    _ = columnOffsets()
+    _ = rowOffsets()
+    guard layoutStamp != tileGeometryStamp || zoomScale != tileGeometryZoom else { return }
+    let sheet = viewModel.activeSheet
+    let columns = columnOffsetsCovering(sheet, existing: columnOffsets(), zoom: zoomScale)
+    let rows = rowOffsetsCovering(sheet, existing: rowOffsets(), zoom: zoomScale)
+    let zoom = zoomScale
+    let changed =
+      columns != tileGeometryColumns || rows != tileGeometryRows || zoom != tileGeometryZoom
+    noteTileGeometry(columns: columns, rows: rows, zoom: zoom)
+    guard changed else { return }
+    tileCaptureGeneration += 1
+    tileImageCache.removeAll(keepingCapacity: true)
+    tileCacheBytes = 0
+    renderedTileImages.lock.lock()
+    renderedTileImages.images.removeAll(keepingCapacity: true)
+    renderedTileImages.lock.unlock()
+    tileValues.queue.async {
+      self.tileValues.sheet = sheet
+      self.tileValues.columnOffsets = columns
+      self.tileValues.rowOffsets = rows
+      self.tileValues.zoom = zoom
+      self.tileValues.paintCache.removeAll(keepingCapacity: true)
+    }
+    needsViewportTileWarm = true
+    if scrollTilesPresented {
+      // Not in the middle of laying the tiles out: those on screen show the old widths.
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        self.discardScrollTiles()
+        self.needsDisplay = true
+      }
+    }
+  }
+
   private func cachedTileImage(pane: ScrollTilePane, x: Int, y: Int) -> NSImage? {
+    keepTileGeometryCurrent()
     let key = TileImageKey(pane: pane, x: x, y: y)
     guard let entry = tileImageCache[key] else { return nil }
     tileCacheClock &+= 1
@@ -7714,7 +7776,7 @@ final class SpreadsheetGridNSView: NSView {
         let textRect = textDrawingRect(
           in: rect, hasIcon: paint.icon != nil, isFilterHeader: isFilterHeader)
         drawPreparedText(
-          displayText,
+          fittedGeneralNumber(displayText, value: value, format: drawFormat, in: textRect),
           value: value,
           format: drawFormat,
           textRect: textRect,
@@ -7729,6 +7791,16 @@ final class SpreadsheetGridNSView: NSView {
     if isFilterHeader {
       drawFilterAffordance(in: rect, over: fillColor, column: address.col)
     }
+  }
+
+  /// A General number as it fits `textRect` at this zoom (`CellFormatRenderer.fittedGeneralNumber`).
+  private func fittedGeneralNumber(
+    _ text: String, value: CellValue, format: CellFormat, in textRect: NSRect
+  ) -> String {
+    var zoomed = format
+    zoomed.fontSize = (format.fontSize ?? CellFormatRenderer.defaultFontSize) * zoomScale
+    return CellFormatRenderer.fittedGeneralNumber(
+      text, value: value, format: zoomed, textWidth: textRect.width)
   }
 
   private func textDrawingRect(in cellRect: NSRect, hasIcon: Bool, isFilterHeader: Bool) -> NSRect {
@@ -8069,13 +8141,15 @@ final class SpreadsheetGridNSView: NSView {
     let format = paint.format ?? cell.format ?? CellFormat()
     guard format.overflowsUnclipped else { return }
     if paint.dataBarFraction != nil && paint.dataBarShowValue == false { return }
-    let text = cached.displayText
-    guard !text.isEmpty else { return }
+    guard !cached.displayText.isEmpty else { return }
     guard let cellRect = paintRect(for: address, merge: merge) else { return }
     let isFilterHeader = filterHeaderCell(row: address.row, col: address.col, viewModel: viewModel)
     let textRect = textDrawingRect(
       in: cellRect, hasIcon: paint.icon != nil, isFilterHeader: isFilterHeader)
     guard textRect.width > 1, textRect.height > 1 else { return }
+    // A General number is rounded to fit, so it never runs into the cells beside it.
+    let text = fittedGeneralNumber(
+      cached.displayText, value: cached.value, format: format, in: textRect)
 
     let sourceColumns: ClosedRange<Int>
     if let merge {
@@ -9282,6 +9356,12 @@ final class SpreadsheetGridNSView: NSView {
     editor.isHidden = false
     window?.makeFirstResponder(editor)
     guard let fieldEditor = editor.currentEditor() else { return }
+    // The field editor exists only once the editor is first responder, so the styling above
+    // found none and it kept AppKit's text background: dark in dark mode, under the dark text
+    // `editorColors` picks for a light fill. Style it now that it is attached.
+    styleFieldEditor(for: viewModel.selectedCell.format)
+    // A new cell's edit offers typing suggestions again, even after a Delete in the last one.
+    (fieldEditor as? CellFieldEditor)?.deletedDuringEdit = false
     if selectAll {
       fieldEditor.selectAll(nil)
     } else {
@@ -9298,6 +9378,8 @@ final class SpreadsheetGridNSView: NSView {
       // Spell checking is set again because the field editor can clear it while starting.
       DispatchQueue.main.async { [weak self] in
         guard let self, self.isEditorActive else { return }
+        // The field editor can reset its colors while it starts.
+        self.styleFieldEditor(for: self.viewModel?.selectedCell.format)
         self.lastAppliedFormulaHighlightKey = ""
         if let textView = self.editor.currentEditor() as? NSTextView {
           EditorSpellCheck.apply(
@@ -9682,6 +9764,7 @@ final class SpreadsheetGridNSView: NSView {
     let columns = columnOffsets()
     let rows = rowOffsets()
     let zoom = zoomScale
+    noteTileGeometry(columns: columns, rows: rows, zoom: zoom)
     let merges = MergeLookup(ranges: sheet.mergedRanges)
     let sheetID = sheet.id
     let dirty = addresses
@@ -11706,6 +11789,44 @@ extension SpreadsheetGridNSView: NSTextFieldDelegate {
     }
     applyInCellFormulaAttributes(preserveSelection: true)
     maybeOfferFormulaCompletions()
+    offerTypingSuggestion()
+  }
+
+  /// Typing the start of text already in the column shows the rest selected after the cursor
+  /// (`TypingSuggestion`): Return or Tab takes it, typing on replaces it, Delete removes it and
+  /// stops suggestions for the rest of that cell's edit.
+  private func offerTypingSuggestion() {
+    guard AppSettings.shared.typingSuggestions, let viewModel,
+      let fieldEditor = editor.currentEditor() as? NSTextView
+    else { return }
+    // After any Delete in this cell's edit nothing more is offered (Sam, Dec 1): the first
+    // Delete takes off only the offered part. Forget the entry too, so nothing that reads it
+    // later sees one that is no longer shown.
+    if (fieldEditor as? CellFieldEditor)?.deletedDuringEdit == true {
+      viewModel.typingSuggestion = nil
+      return
+    }
+    guard !fieldEditor.hasMarkedText() else { return }
+    let typed = fieldEditor.string
+    let length = (typed as NSString).length
+    // Only while typing at the end, with nothing selected.
+    guard fieldEditor.selectedRange == NSRange(location: length, length: 0),
+      let entry = TypingSuggestion.completion(
+        for: typed, at: viewModel.selectionAnchor, in: viewModel.activeSheet)
+    else {
+      viewModel.typingSuggestion = nil
+      return
+    }
+    // The typed letters stay as typed; the rest comes from the entry.
+    let rest = String(entry.dropFirst(typed.count))
+    guard !rest.isEmpty else { return }
+    let full = typed + rest
+    fieldEditor.string = full
+    fieldEditor.setSelectedRange(
+      NSRange(location: length, length: (full as NSString).length - length))
+    viewModel.editText = full
+    viewModel.typingSuggestion = entry
+    viewModel.noteFormulaEditTextChanged()
   }
 
   func control(
@@ -11774,6 +11895,9 @@ final class CellEditorTextField: NSTextField {}
 final class CellFieldEditor: NSTextView {
   /// Backspace and Delete do not bring the completion list back (see FormulaBarNSTextView).
   var lastEditWasDeletion = false
+  /// Any Delete in this cell's edit: no more typing suggestions until the next cell (Sam, Dec 1).
+  /// Cleared when the grid's editor starts on a cell.
+  var deletedDuringEdit = false
   var namedRangesForCompletion: [String] = []
   private var isHandlingTextChange = false
   private var isApplyingSpellPolicy = false
@@ -11846,16 +11970,25 @@ final class CellFieldEditor: NSTextView {
 
   override func deleteBackward(_ sender: Any?) {
     lastEditWasDeletion = true
+    deletedDuringEdit = true
     super.deleteBackward(sender)
   }
 
   override func deleteForward(_ sender: Any?) {
     lastEditWasDeletion = true
+    deletedDuringEdit = true
     super.deleteForward(sender)
+  }
+
+  override func deleteWordForward(_ sender: Any?) {
+    lastEditWasDeletion = true
+    deletedDuringEdit = true
+    super.deleteWordForward(sender)
   }
 
   override func deleteWordBackward(_ sender: Any?) {
     lastEditWasDeletion = true
+    deletedDuringEdit = true
     super.deleteWordBackward(sender)
   }
 

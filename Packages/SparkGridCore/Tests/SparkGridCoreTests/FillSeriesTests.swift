@@ -114,4 +114,27 @@ final class MultiLevelSortTests: XCTestCase {
     }
     XCTAssertEqual(sorted, ["East 9", "East 2", "West 8", "West 5"])
   }
+
+  /// Empty keys go last both ways, as in Excel (a TOTAL row with no region stays at the end).
+  func testEmptyKeysSortLastEitherWay() {
+    for ascending in [true, false] {
+      var workbook = Workbook(sheets: [Sheet(name: "Data")])
+      let rows = [["Name", "Stage"], ["Total", ""], ["A", "Won"], ["B", "Lost"]]
+      for (r, row) in rows.enumerated() {
+        for (c, value) in row.enumerated() where !value.isEmpty {
+          workbook.sheets[0].setCell(Cell(raw: value), at: CellAddress(row: r, col: c))
+        }
+      }
+      let outcome = WorkbookSession().apply(
+        id: "data.sort",
+        arguments: [
+          "sheet": "Data", "range": "A1:B4", "column": "1",
+          "ascending": ascending ? "true" : "false", "header": "true",
+        ],
+        to: &workbook)
+      XCTAssertTrue(outcome.ok)
+      let names = (1...3).map { workbook.sheets[0].cell(at: CellAddress(row: $0, col: 0)).raw }
+      XCTAssertEqual(names, ascending ? ["B", "A", "Total"] : ["A", "B", "Total"])
+    }
+  }
 }

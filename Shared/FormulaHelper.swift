@@ -5,32 +5,51 @@ import SparkGridCore
   import FoundationModels
 #endif
 
-/// Formula help from the language model built into the Mac (Apple Intelligence): explain the
-/// selected cell's formula, or write one from a sentence. It runs on the Mac and sends nothing
-/// anywhere, so Spark Grid still never uses the network (Sam, Nov 18 and Nov 20: "Apple model
-/// built in for everyday formula help; no bundled model").
+/// Formula help from the language model built into the Mac or iPad (Apple Intelligence): explain
+/// the selected cell's formula, or write one from a sentence. It runs on the device and sends
+/// nothing anywhere, so Spark Grid still never uses the network (Sam, Nov 18 and Nov 20: "Apple
+/// model built in for everyday formula help; no bundled model"). Shared with iPad since Nov 25.
 enum FormulaHelper {
+  /// "Mac" or "iPad", for the messages.
+  static var device: String {
+    #if os(macOS)
+      "Mac"
+    #else
+      "iPad"
+    #endif
+  }
+
+  /// Where Apple Intelligence is turned on.
+  static var settingsName: String {
+    #if os(macOS)
+      "System Settings"
+    #else
+      "Settings"
+    #endif
+  }
+
   enum Availability: Equatable {
     case available
-    /// A Mac that has the model but has not turned on Apple Intelligence, or is still
+    /// A device that has the model but has not turned on Apple Intelligence, or is still
     /// downloading it.
     case needsAppleIntelligence(String)
-    /// An older macOS, or a Mac without Apple Intelligence.
+    /// An older system, or a device without Apple Intelligence.
     case unsupported
   }
 
   static var availability: Availability {
     #if canImport(FoundationModels)
-      if #available(macOS 26.0, *) {
+      if #available(macOS 26.0, iOS 26.0, *) {
         switch SystemLanguageModel.default.availability {
         case .available:
           return .available
         case .unavailable(.appleIntelligenceNotEnabled):
           return .needsAppleIntelligence(
-            "Turn on Apple Intelligence in System Settings to use formula help.")
+            "Turn on Apple Intelligence in \(settingsName) to use formula help.")
         case .unavailable(.modelNotReady):
           return .needsAppleIntelligence(
-            "Apple Intelligence is still getting ready on this Mac. Try again in a little while.")
+            "Apple Intelligence is still getting ready on this \(device). Try again in a little "
+              + "while.")
         case .unavailable:
           return .unsupported
         }
@@ -46,7 +65,9 @@ enum FormulaHelper {
 
   enum HelpError: LocalizedError {
     case unavailable
-    var errorDescription: String? { "Formula help needs Apple Intelligence on this Mac." }
+    var errorDescription: String? {
+      "Formula help needs Apple Intelligence on this \(FormulaHelper.device)."
+    }
   }
 
   private static let instructions = """
@@ -58,7 +79,7 @@ enum FormulaHelper {
     data that is not in the description of the sheet.
     """
 
-  /// Worked answers in the form wanted. The model on the Mac follows an example far better than
+  /// Worked answers in the form wanted. The model on the device follows an example far better than
   /// a description: without these it put SUMIFS's arguments in the wrong order, and with
   /// guided generation one answer took two and a half minutes (tried Nov 20).
   private static let writeInstructions =
@@ -81,7 +102,7 @@ enum FormulaHelper {
   /// A plain-language explanation of `formula`, typed in `cell`.
   static func explain(_ formula: String, cell: String, context: String) async throws -> String {
     #if canImport(FoundationModels)
-      if #available(macOS 26.0, *), availability == .available {
+      if #available(macOS 26.0, iOS 26.0, *), availability == .available {
         let session = LanguageModelSession(instructions: instructions)
         let prompt = """
           \(context)
@@ -100,18 +121,45 @@ enum FormulaHelper {
   /// A formula for `request`, to go in `cell`, with a sentence on how it works.
   static func write(_ request: String, cell: String, context: String) async throws -> Suggestion {
     #if canImport(FoundationModels)
-      if #available(macOS 26.0, *), availability == .available {
+      if #available(macOS 26.0, iOS 26.0, *), availability == .available {
         let session = LanguageModelSession(instructions: writeInstructions)
         let prompt = """
           \(context)
 
-          The formula goes in \(cell). Request: \(request)
+          The formula goes in \(cell); never include \(cell) itself in it. Request: \(request)
           """
         let answer = try await session.respond(to: prompt).content
         return parse(answer)
       }
     #endif
     throw HelpError.unavailable
+  }
+
+  /// A plain sentence for what went wrong, instead of the system's error text (Nov 25: the iPad
+  /// simulator showed "com.apple.SensitiveContentAnalysisML error 15").
+  static func message(for error: Error) -> String {
+    #if canImport(FoundationModels)
+      if #available(macOS 26.0, iOS 26.0, *),
+        let generation = error as? LanguageModelSession.GenerationError
+      {
+        switch generation {
+        case .guardrailViolation, .refusal:
+          return "Apple Intelligence wouldn't answer that. Try asking another way."
+        case .exceededContextWindowSize:
+          return "That's more than Apple Intelligence can read at once. Select a smaller block "
+            + "of data and try again."
+        case .assetsUnavailable:
+          return "Apple Intelligence is still getting ready on this \(device). Try again in a "
+            + "little while."
+        case .rateLimited, .concurrentRequests:
+          return "Apple Intelligence is busy. Try again in a moment."
+        default:
+          break
+        }
+      }
+    #endif
+    if error is HelpError { return error.localizedDescription }
+    return "Apple Intelligence couldn't answer on this \(device) just now. Try again in a moment."
   }
 
   /// The formula line and the explanation after it, from the model's answer.

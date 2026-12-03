@@ -19,6 +19,7 @@ The app icon is original artwork drawn for Spark Grid. It is not a Microsoft, Ap
 | `Spark Grid/Assets.xcassets/AppIcon.appiconset/icon_32x32@2x.png` | Spark Grid project | Original app icon in this repository | Same terms as the rest of this repository |
 | `Spark Grid/Assets.xcassets/AppIcon.appiconset/icon_512x512.png` | Spark Grid project | Original app icon in this repository | Same terms as the rest of this repository |
 | `Spark Grid/Assets.xcassets/AppIcon.appiconset/icon_512x512@2x.png` | Spark Grid project | Original app icon in this repository | Same terms as the rest of this repository |
+| `Spark Grid iPad/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png` | Spark Grid project | Original app icon in this repository (iPad) | Same terms as the rest of this repository |
 
 The brand fonts match sparkgridapp.com and appear only in the About window and the Opening panel. They are by independent designers and distributed through Google Fonts; they are not Google's own fonts. Each license ships beside its font, unmodified.
 

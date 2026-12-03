@@ -91,6 +91,18 @@ struct SpreadsheetFormatCommands: Commands {
       }
       .disabled(viewModel == nil)
 
+      // Excel's built-in styles, in its gallery's sections (1.8).
+      Menu("Cell Styles") {
+        ForEach(CellStyle.Group.allCases) { group in
+          Section(group.rawValue) {
+            ForEach(group.styles) { style in
+              Button(style.title) { viewModel?.applyCellStyle(style) }
+            }
+          }
+        }
+      }
+      .disabled(viewModel == nil)
+
       Menu("Borders") {
         ForEach(BorderPreset.allCases, id: \.self) { preset in
           Button(preset.title) { viewModel?.applyBorderPreset(preset) }

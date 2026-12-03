@@ -1,10 +1,14 @@
-import AppKit
 import Calc
 import Formula
 import Foundation
 import GridCore
 import Model
 import NumberFormat
+#if canImport(AppKit)
+  import AppKit
+#else
+  import UIKit
+#endif
 
 /// A cell/range reference found inside a formula, with a stable color index and text span.
 public struct FormulaRefHighlight: Equatable, Sendable {

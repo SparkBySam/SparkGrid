@@ -69,7 +69,7 @@ public nonisolated enum ImportedChartReader {
       title: title,
       isStacked: isStacked,
       series: series,
-      showsLegend: xml.contains("<legend"),
+      showsLegend: showsLegend(xml),
       categoryAxisTitle: categoryAxisTitle,
       valueAxisTitle: valueAxisTitle
     )
@@ -159,6 +159,14 @@ public nonisolated enum ImportedChartReader {
   }
 
   // MARK: - XML helpers
+
+  /// A legend element that isn't marked deleted (`<legend><delete val="1"/></legend>`, as Spark
+  /// Grid writes a hidden legend; it showed on iPad, Nov 24).
+  public static func showsLegend(_ xml: String) -> Bool {
+    guard xml.contains("<legend") else { return false }
+    guard let body = element("legend", in: xml) else { return true }
+    return body.range(of: #"<delete\s+val="(1|true)""#, options: .regularExpression) == nil
+  }
 
   private static func element(_ tag: String, in xml: String) -> String? {
     elementWithRange(tag, in: xml)?.body

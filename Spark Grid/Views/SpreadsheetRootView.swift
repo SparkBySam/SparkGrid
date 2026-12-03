@@ -12,7 +12,7 @@ struct SpreadsheetRootView: View {
       SpreadsheetWindowView(store: store) {
         store.documentDidChange()
       }
-      .id(store.fileURL?.absoluteString ?? "untitled")
+      .id(store.viewIdentity)
       .accessibilityHidden(store.showsStartScreen && !store.startScreenReturnsToDocument)
       // At launch the start screen covers the blank workbook it gives way to.
       if store.showsStartScreen && !store.startScreenReturnsToDocument {
@@ -81,23 +81,41 @@ private struct SpreadsheetWindowTitle: View {
   @Bindable var store: SpreadsheetDocumentStore
 
   var body: some View {
-    WindowTitleSetter(title: store.displayTitle)
-      .frame(width: 0, height: 0)
+    WindowTitleSetter(
+      title: store.displayTitle, name: store.titleName, file: store.fileURL,
+      isDirty: store.isDirty, onMove: { [weak store] url in store?.fileWasMoved(to: url) }
+    )
+    .frame(width: 0, height: 0)
   }
 }
 
 private struct WindowTitleSetter: NSViewRepresentable {
+  /// With "Edited" for a workbook with no file; a file's window shows AppKit's own.
   let title: String
+  let name: String
+  let file: URL?
+  let isDirty: Bool
+  let onMove: (URL) -> Void
 
   func makeNSView(context: Context) -> TitleView { TitleView() }
 
   func updateNSView(_ view: TitleView, context: Context) {
     view.title = title
+    view.name = name
+    view.file = file
+    view.isDirty = isDirty
+    view.onMove = onMove
     view.apply()
   }
 
   final class TitleView: NSView {
     var title = ""
+    var name = ""
+    var file: URL?
+    var isDirty = false
+    var onMove: (URL) -> Void = { _ in }
+    /// Gives a saved workbook's title the rename and move popover (`WorkbookTitleDocument`).
+    private var titleDocument: WorkbookTitleDocument?
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
@@ -105,8 +123,41 @@ private struct WindowTitleSetter: NSViewRepresentable {
     }
 
     func apply() {
-      guard let window, window.title != title else { return }
-      window.title = title
+      guard let window else { return }
+      let controller = window.windowController
+      if let file, let controller {
+        let document = titleDocument ?? WorkbookTitleDocument()
+        titleDocument = document
+        document.onMove = { [weak self] url in self?.onMove(url) }
+        if document.fileURL != file {
+          // Our own change of place: not a move from the title bar.
+          let onMove = document.onMove
+          document.onMove = nil
+          document.fileURL = file
+          document.fileType = WorkbookTitleDocument.type(of: file)
+          document.onMove = onMove
+        }
+        document.hasChanges = isDirty
+        // Attached with addWindowController, not `controller.document =`: that setter leaves the
+        // controller out of `document.windowControllers`, so AppKit's rename and move (the title
+        // click, File › Rename… and Move To…) found no window and did nothing (Sam, Nov 27).
+        if controller.document !== document {
+          (controller.document as? NSDocument)?.removeWindowController(controller)
+          document.addWindowController(controller)
+        }
+        window.isDocumentEdited = isDirty
+        // The bare name: with the window now the document's, AppKit adds "Edited" itself from
+        // `isDocumentEdited` (Spark Grid's own made it "— Edited — Edited").
+        if window.title != name { window.title = name }
+      } else {
+        if let titleDocument, let controller, controller.document === titleDocument {
+          titleDocument.removeWindowController(controller)
+          window.representedURL = nil
+        }
+        titleDocument = nil
+        window.isDocumentEdited = false
+        if window.title != title { window.title = title }
+      }
     }
   }
 }

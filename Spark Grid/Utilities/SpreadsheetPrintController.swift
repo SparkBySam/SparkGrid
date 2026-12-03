@@ -298,8 +298,12 @@ final class SpreadsheetPrintNSView: NSView {
     }
 
     if cell.hasContent, format.overflowsUnclipped == overflowPass {
-      let text = formulaEngine.displayString(at: address, sheet: sheet, format: cell.format)
       let textRect = rect.insetBy(dx: 4, dy: 2)
+      // A General number prints rounded to fit its column, as the grid shows it.
+      let text = CellFormatRenderer.fittedGeneralNumber(
+        formulaEngine.displayString(at: address, sheet: sheet, format: cell.format),
+        value: formulaEngine.sheetDisplayValue(at: address, sheet: sheet, cell: cell),
+        format: format, textWidth: textRect.width)
       if textRect.width > 1, textRect.height > 1, !text.isEmpty {
         let clip =
           overflowPass

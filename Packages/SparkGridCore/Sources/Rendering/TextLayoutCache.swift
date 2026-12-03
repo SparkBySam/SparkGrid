@@ -1,7 +1,11 @@
-import AppKit
 import CoreText
 import Foundation
 import Model
+#if canImport(AppKit)
+  import AppKit
+#else
+  import UIKit
+#endif
 
 /// Reuses Core Text lines and frames for the same text, font, color, alignment, and width.
 enum TextLayoutCache {

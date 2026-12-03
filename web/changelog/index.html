@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Spark Grid changelog — 1.6 is out</title>
-  <meta name="description" content="Spark Grid 1.6 is out on the Mac App Store. Connect an AI assistant on your Mac, click cells into formulas, drag to move cells, and open .ods files." />
+  <title>Spark Grid changelog: 1.8 is out</title>
+  <meta name="description" content="Spark Grid 1.8 is out on the Mac App Store. Cell styles, suggestions while you type, numbers that fit their column, and renaming a workbook from its title bar." />
   <link rel="canonical" href="https://sparkgridapp.com/changelog" />
-  <meta property="og:title" content="Spark Grid changelog — 1.6 is out" />
-  <meta property="og:description" content="Spark Grid 1.6 is out on the Mac App Store. Connect an AI assistant on your Mac, click cells into formulas, drag to move cells, and open .ods files." />
+  <meta property="og:title" content="Spark Grid changelog: 1.8 is out" />
+  <meta property="og:description" content="Spark Grid 1.8 is out on the Mac App Store. Cell styles, suggestions while you type, numbers that fit their column, and renaming a workbook from its title bar." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Spark Grid" />
   <meta property="og:locale" content="en_US" />
@@ -18,8 +18,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Spark Grid on the Mac, showing a pipeline workbook." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Spark Grid changelog — 1.6 is out" />
-  <meta name="twitter:description" content="Spark Grid 1.6 is out on the Mac App Store. Connect an AI assistant on your Mac, click cells into formulas, drag to move cells, and open .ods files." />
+  <meta name="twitter:title" content="Spark Grid changelog: 1.8 is out" />
+  <meta name="twitter:description" content="Spark Grid 1.8 is out on the Mac App Store. Cell styles, suggestions while you type, numbers that fit their column, and renaming a workbook from its title bar." />
   <meta name="twitter:image" content="https://sparkgridapp.com/images/og.jpg" />
   <meta name="twitter:image:alt" content="Spark Grid on the Mac, showing a pipeline workbook." />
   <link rel="icon" type="image/png" href="/favicon.png" />
@@ -28,6 +28,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"><div class="grid-plane"></div></div>
@@ -35,7 +36,7 @@
     <a class="mark" href="/"><img src="/images/logo.png" width="28" height="28" alt="" /><span>Spark Grid</span></a>
     <nav>
       <a href="/">Home</a>
-      <a href="/changelog">What’s in 1.6</a>
+      <a href="/changelog">What’s in 1.8</a>
       <a href="/support">Support</a>
       <a href="/privacy">Privacy</a>
       <a href="/legal">Legal</a>
@@ -44,10 +45,67 @@
   <article class="page">
     <h1>Changelog</h1>
     <p class="pitch">Spreadsheets. No account.</p>
-    <p>Spark Grid 1.6 is out on the Mac App Store. November 23, 2026.</p>
-    <p>Connect an AI assistant on your Mac to your workbooks, click cells into a formula, drag cells to move them, open .ods files, and formulas that match Excel in more places.</p>
+    <p>Spark Grid 1.8 is out on the Mac App Store. December 3, 2026.</p>
+    <p>Cell styles, suggestions while you type, numbers that fit their column, dates that stay as you typed them, and renaming a workbook from its title bar.</p>
 
-    <h2>What’s new in 1.6</h2>
+    <h2>What’s new in 1.8</h2>
+    <ul>
+      <li>Cell styles: Format &gt; Cell Styles gives cells a ready-made look in one step: Good, Bad, Neutral, Input, Output, Note, headings, Title, Total, and more.</li>
+      <li>Typing suggestions: start typing text that is already in the column and Spark Grid offers the rest. Press Return to take it, or Delete to turn it down for that cell. Turn it off in Settings &gt; General &gt; Typing.</li>
+      <li>Rename from the title bar: click a workbook’s name in its window title to rename it or move it to another folder. File &gt; Rename… and Move To… do the same.</li>
+      <li>Rate Spark Grid from the What’s New window.</li>
+    </ul>
+
+    <h2>Improved in 1.8</h2>
+    <ul>
+      <li>Numbers fit their column: a long number is rounded to fit its cell instead of running into the next one. The cell keeps every digit.</li>
+      <li>Dates stay as you typed them: type 11/28 and the cell shows 11/28, still a real date for sorting and math.</li>
+      <li>Filters keep your selection: clear a filter and only the cells you had selected stay selected.</li>
+    </ul>
+
+    <h2>Fixed in 1.8</h2>
+    <ul>
+      <li>Cells redraw at the new width as soon as you drag a column’s edge.</li>
+      <li>In dark mode, text typed into a light-colored cell is easy to read.</li>
+    </ul>
+
+    <h2>1.7</h2>
+    <p>November 25, 2026. Over 200 more functions, Formula Help with Apple Intelligence, sparklines, Goal Seek, data validation, version history, and more ways to save.</p>
+
+    <h3>What’s new in 1.7</h3>
+    <ul>
+      <li>228 more functions, 497 in all, including SUBTOTAL, AGGREGATE, LAMBDA, MAP, REDUCE, SCAN, GROUPBY, PIVOTBY, LINEST, statistics tests and distributions such as T.TEST, bonds such as PRICE and YIELD, CONVERT, and complex numbers. Each was checked against Excel’s answers.</li>
+      <li>Regular expressions in formulas: REGEXTEST, REGEXEXTRACT, and REGEXREPLACE find, pull out, and replace text by pattern.</li>
+      <li>Insert &gt; Formula Help writes a formula from a sentence or explains the one in a cell, and Insert &gt; Chart can make a chart from a description, with Apple Intelligence on your Mac (macOS 26 or later on a Mac that has it). It runs on your Mac; nothing is sent anywhere.</li>
+      <li>Sparklines: a small line, column, or win/loss chart in a cell.</li>
+      <li>Horizontal, stacked, and doughnut charts, and trendlines with their equation and R².</li>
+      <li>Goal Seek finds the input that gives a formula the result you want.</li>
+      <li>Data Validation limits what cells may hold, with a warning or a stop.</li>
+      <li>File &gt; Browse Versions shows earlier versions of a workbook to open or restore.</li>
+      <li>Save as OpenDocument (.ods), tab-separated text, or a web page.</li>
+      <li>Change any command’s shortcut in Settings &gt; Shortcuts.</li>
+      <li>While writing a formula, click another sheet’s tab and its cells to use them.</li>
+    </ul>
+
+    <h3>Improved in 1.7</h3>
+    <ul>
+      <li>Typing 3/4 or 15-Mar gives a date, 1 1/2 a fraction, and #N/A the error.</li>
+      <li>A file with functions Spark Grid can’t calculate says which when it opens, and can keep a copy of the original.</li>
+      <li>Settings &gt; General &gt; Readable text on filled cells turns off the automatic change of text color on colored cells.</li>
+      <li>A new app icon, the same size and shape as other Mac apps.</li>
+      <li>Large files keep their results after a sort, and the window says when it is still saving.</li>
+    </ul>
+
+    <h3>Fixed in 1.7</h3>
+    <ul>
+      <li>Cells left unlocked on a protected sheet can be edited in files made by Excel and other apps.</li>
+      <li>Links to a place in the workbook, in files made by other apps, now go there.</li>
+    </ul>
+
+    <h2>1.6</h2>
+    <p>November 23, 2026. Connect an AI assistant on your Mac to your workbooks, click cells into a formula, drag cells to move them, open .ods files, and formulas that match Excel in more places.</p>
+
+    <h3>What’s new in 1.6</h3>
     <ul>
       <li>AI assistants on your Mac that support MCP, such as Claude Desktop, Cursor, and Claude Code, can read and change your open workbooks, with your permission. Settings &gt; AI shows how to connect one. The connection runs on your Mac; Spark Grid itself still doesn’t use the network.</li>
       <li>While typing a formula, click or drag over cells to put them in it, on this sheet or another one.</li>
@@ -61,7 +119,7 @@
       <li>Help &gt; Spark Grid Help, a guide that works without the internet.</li>
     </ul>
 
-    <h2>Improved in 1.6</h2>
+    <h3>Improved in 1.6</h3>
     <ul>
       <li>Ranges such as B1:INDEX(B:B,COUNTA(B:B)) and INDIRECT("B1"):INDIRECT("B3") work, and a space between two ranges gives the cells they share, as in Excel.</li>
       <li>A formula typed into a plain cell gets the format Excel gives it: =DATE(2026,3,1) shows a date, and =PMT(…) shows money.</li>
@@ -70,7 +128,7 @@
       <li>Moving and replacing large blocks of cells is quicker.</li>
     </ul>
 
-    <h2>Fixed in 1.6</h2>
+    <h3>Fixed in 1.6</h3>
     <ul>
       <li>Scrolling follows your Mac’s trackpad and mouse setting. Settings &gt; General &gt; Reverse scroll direction turns it around for the grid, and a mouse wheel scrolls at a normal speed.</li>
       <li>Text that looks like a number stays text: ZIP codes such as 02134 keep their zero, and long IDs stay whole.</li>
@@ -310,7 +368,7 @@
   <footer>
     <div>
       <span>© 2026 Sam Parker</span>
-      <a href="/changelog">What’s in 1.6</a>
+      <a href="/changelog">What’s in 1.8</a>
       <a href="/privacy">Privacy</a>
       <a href="/legal">Terms &amp; licenses</a>
       <a href="/support">Support</a>

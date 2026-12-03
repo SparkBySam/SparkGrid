@@ -135,4 +135,27 @@ final class ExcelPivotWriterTests: XCTestCase {
     XCTAssertTrue(grouped.fileExtras.pivotTables.isEmpty)
     XCTAssertEqual(grouped.cell(at: CellAddress(row: 3, col: 0)).raw, "Q1 2025")
   }
+
+  /// Excel keeps items that differ only in case as one; two such cache items made it repair the
+  /// file and drop the table (Nov 25), so they're written once, as first spelled.
+  func testCaseVariantsAreOneSharedItem() throws {
+    var book = workbook([
+      PivotDefinition(
+        rows: [0], values: [.init(field: 3, aggregate: .sum)],
+        filters: [.init(field: 1, hidden: ["ann"])])
+    ])
+    book.sheets[0].setCell(Cell(raw: "west"), at: CellAddress(row: 3, col: 0))
+    book.sheets[0].setCell(Cell(raw: "EAST"), at: CellAddress(row: 4, col: 0))
+    let parts = try XCTUnwrap(
+      ExcelPivotWriter.parts(
+        for: book.sheets[1].fileExtras.sparkPivots[0], cacheID: 1, workbook: book))
+    let cache = String(decoding: parts.cache.definitionXML, as: UTF8.self)
+    XCTAssertTrue(
+      cache.contains(
+        #"<sharedItems count="3"><s v="East"/><s v="North"/><s v="West"/></sharedItems>"#),
+      cache)
+    let table = String(decoding: parts.table.xml, as: UTF8.self)
+    // Rep's items are Ann, Bo, Cy, Di, Ed, Fay; "ann" hides Ann.
+    XCTAssertTrue(table.contains(#"<item h="1" x="0"/>"#), table)
+  }
 }

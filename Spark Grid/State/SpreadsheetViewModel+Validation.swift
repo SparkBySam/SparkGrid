@@ -147,7 +147,7 @@ extension SpreadsheetViewModel {
   func setValidation(_ parts: DataValidationRule.Parts) {
     let ranges = selectionRanges.isEmpty ? [selectionRange] : selectionRanges
     updateFileExtras(actionName: "Data Validation") { extras in
-      extras.dataValidations = Self.removingRules(from: extras.dataValidations, in: ranges)
+      extras.dataValidations = DropdownLists.removingRules(from: extras.dataValidations, in: ranges)
       extras.dataValidations.append(DataValidationRule(ranges: ranges, parts: parts))
     }
     notifyGridRefresh()
@@ -156,25 +156,9 @@ extension SpreadsheetViewModel {
   func clearValidation() {
     let ranges = selectionRanges.isEmpty ? [selectionRange] : selectionRanges
     updateFileExtras(actionName: "Clear Data Validation") { extras in
-      extras.dataValidations = Self.removingRules(from: extras.dataValidations, in: ranges)
+      extras.dataValidations = DropdownLists.removingRules(from: extras.dataValidations, in: ranges)
     }
     notifyGridRefresh()
-  }
-
-  /// Every rule with `ranges` cut out of it.
-  static func removingRules(from rules: [DataValidationRule], in ranges: [CellRange])
-    -> [DataValidationRule]
-  {
-    rules.compactMap { rule in
-      var kept = rule.ranges
-      for cut in ranges {
-        kept = kept.flatMap { subtract(cut, from: $0) }
-      }
-      guard !kept.isEmpty else { return nil }
-      var next = rule
-      next.ranges = kept
-      return next
-    }
   }
 }
 

@@ -59,30 +59,8 @@ extension SpreadsheetViewModel {
   func pivotItems(
     _ pivot: SheetPivot, field: Int, group: PivotDefinition.DateGroup? = nil
   ) -> [String] {
-    var starts: [String: Double] = [:]
-    for record in pivotRecords(pivot) {
-      let value = field < record.count ? record[field] : .blank
-      if let group, case .number(let serial) = value,
-        let grouped = PivotTable.dateGroup(serial: serial, by: group)
-      {
-        starts[grouped.label] = grouped.start
-      } else {
-        let label = PivotTable.label(for: value)
-        if starts[label] == nil {
-          if case .number(let n) = value { starts[label] = n } else { starts[label] = .nan }
-        }
-      }
-    }
-    return starts.keys.sorted { a, b in
-      if a == "(blank)" { return false }
-      if b == "(blank)" { return true }
-      let x = starts[a] ?? .nan
-      let y = starts[b] ?? .nan
-      if !x.isNaN, !y.isNaN, x != y { return x < y }
-      if !x.isNaN, y.isNaN { return true }
-      if x.isNaN, !y.isNaN { return false }
-      return a.localizedStandardCompare(b) == .orderedAscending
-    }
+    // One item per label, whatever its case, as the table and Excel show them.
+    PivotTable.items(records: pivotRecords(pivot), field: field, group: group)
   }
 
   /// True when the field's filled cells are formatted as dates, so they can be grouped.

@@ -95,16 +95,18 @@ public nonisolated enum ExcelPivotWriter {
     guard used.allSatisfy({ (0..<fieldCount).contains($0) }) else { return nil }
     let axisFields = Set(definition.rows + definition.columns + definition.filters.map(\.field))
 
-    // Shared items: one per label, in the order Spark Grid shows them.
+    // Shared items: one per item, in the order Spark Grid shows them. Labels that differ only
+    // in case are one item, labelled as first met, as Excel keeps them: two such items made
+    // Excel repair the file and drop the table (Nov 25).
     var items: [Int: [(label: String, value: CellValue)]] = [:]
     for field in axisFields {
-      var seen: [String: CellValue] = [:]
+      var seen: [String: (label: String, value: CellValue)] = [:]
       for record in records {
         let v = record[field]
         let l = label(for: v)
-        if seen[l] == nil { seen[l] = v }
+        if seen[l.lowercased()] == nil { seen[l.lowercased()] = (l, v) }
       }
-      items[field] = seen.map { ($0.key, $0.value) }.sorted { ordered($0.value, $1.value) }
+      items[field] = seen.values.map { ($0.label, $0.value) }.sorted { ordered($0.value, $1.value) }
     }
 
     let cacheXML = cacheDefinitionXML(
@@ -212,11 +214,12 @@ public nonisolated enum ExcelPivotWriter {
       if valueFields.contains(field) { attributes += #" dataField="1""# }
       attributes += #" compact="0" outline="0" showAll="0""#
       if let shared = items[field] {
-        let hidden = definition.filters.first { $0.field == field }?.hidden ?? []
+        let hidden = Set(
+          (definition.filters.first { $0.field == field }?.hidden ?? []).map { $0.lowercased() })
         var list = ""
         for (index, item) in shared.enumerated() {
           list +=
-            hidden.contains(item.label)
+            hidden.contains(item.label.lowercased())
             ? #"<item h="1" x="\#(index)"/>"# : #"<item x="\#(index)"/>"#
         }
         list += #"<item t="default"/>"#

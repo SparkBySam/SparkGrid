@@ -1,5 +1,9 @@
-import AppKit
 import Foundation
+#if canImport(AppKit)
+  import AppKit
+#else
+  import UIKit
+#endif
 
 /// Spark Grid's colors, shared with sparkgridapp.com.
 ///
@@ -40,7 +44,11 @@ public nonisolated enum SparkTheme {
   }
 
   public static func isDark(_ appearance: NSAppearance) -> Bool {
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    #if canImport(AppKit)
+      appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    #else
+      appearance.isDarkCompatibility
+    #endif
   }
 
   // MARK: - Brand values from sparkgridapp.com

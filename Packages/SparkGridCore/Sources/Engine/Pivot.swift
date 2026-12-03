@@ -29,6 +29,76 @@ public nonisolated struct PivotTable: Equatable, Sendable {
     }
   }
 
+  /// Items whose labels differ only in case are one item, as in Excel 16.115 (checked Nov 25:
+  /// "West", "west" and "WEST" sum together under "West"). This is the key they share.
+  public static func itemKey(_ label: String) -> String { label.lowercased() }
+
+  /// For each field, each item key's label: the spelling first met in the source, as Excel
+  /// shows it.
+  static func canonicalLabels(
+    records: [[CellValue]], fields: Set<Int>, dateGroups: [Int: PivotDefinition.DateGroup]
+  ) -> [Int: [String: String]] {
+    var result: [Int: [String: String]] = [:]
+    for field in fields {
+      var first: [String: String] = [:]
+      for record in records {
+        let v = field < record.count ? record[field] : .blank
+        let text: String
+        if let group = dateGroups[field], case .number(let serial) = v,
+          let grouped = dateGroup(serial: serial, by: group)
+        {
+          text = grouped.label
+        } else {
+          text = label(for: v)
+        }
+        let key = itemKey(text)
+        if first[key] == nil { first[key] = text }
+      }
+      result[field] = first
+    }
+    return result
+  }
+
+  /// A field's items for choosing a filter: one per item, labelled as the table shows it, numbers
+  /// and dates by value, then text without regard to case, "(blank)" last.
+  public static func items(
+    records: [[CellValue]], field: Int, group: PivotDefinition.DateGroup?
+  ) -> [String] {
+    var starts: [String: Double] = [:]
+    var labels: [String: String] = [:]
+    for record in records {
+      let value = field < record.count ? record[field] : .blank
+      let text: String
+      var start = Double.nan
+      if let group, case .number(let serial) = value,
+        let grouped = dateGroup(serial: serial, by: group)
+      {
+        text = grouped.label
+        start = grouped.start
+      } else {
+        text = label(for: value)
+        if case .number(let n) = value { start = n }
+      }
+      let key = itemKey(text)
+      if labels[key] == nil {
+        labels[key] = text
+        starts[key] = start
+      }
+    }
+    return labels.keys.sorted { a, b in
+      let la = labels[a] ?? a
+      let lb = labels[b] ?? b
+      if la == "(blank)" { return false }
+      if lb == "(blank)" { return true }
+      let x = starts[a] ?? .nan
+      let y = starts[b] ?? .nan
+      if !x.isNaN, !y.isNaN, x != y { return x < y }
+      if !x.isNaN, y.isNaN { return true }
+      if x.isNaN, !y.isNaN { return false }
+      return la.localizedStandardCompare(lb) == .orderedAscending
+    }.compactMap { labels[$0] }
+  }
+
   /// Sorts numbers by value before text, and text without regard to case.
   static func ordered(_ a: [CellValue], _ b: [CellValue]) -> Bool {
     for (x, y) in zip(a, b) {
@@ -66,22 +136,33 @@ public nonisolated struct PivotTable: Equatable, Sendable {
     let valueFields = definition.values.filter { valid($0.field) }
     guard !rowFields.isEmpty || !colFields.isEmpty || !valueFields.isEmpty else { return nil }
 
-    /// The label a value is grouped under, and the value its group sorts by.
+    let filters = definition.filters.filter { valid($0.field) }
+    let canonical = canonicalLabels(
+      records: records,
+      fields: Set(rowFields + colFields + filters.map(\.field)),
+      dateGroups: definition.dateGroups)
+    /// The label a value is grouped under, and the value its group sorts by. Items that differ
+    /// only in case share the label first met.
     func item(_ record: [CellValue], _ field: Int) -> (label: String, sort: CellValue) {
       let v = value(record, field)
+      var found: (label: String, sort: CellValue) = (label(for: v), v)
       if let group = definition.dateGroups[field], case .number(let serial) = v,
         let grouped = dateGroup(serial: serial, by: group)
       {
-        return (grouped.label, .number(grouped.start))
+        found = (grouped.label, .number(grouped.start))
       }
-      return (label(for: v), v)
+      if let shared = canonical[field]?[itemKey(found.label)] { found.label = shared }
+      return found
     }
 
-    // Filters, and rows that are blank in every column, leave the source.
+    // Filters, and rows that are blank in every column, leave the source. A hidden item hides
+    // every spelling of it.
+    let hiddenKeys = Dictionary(
+      filters.map { ($0.field, Set($0.hidden.map(itemKey))) }, uniquingKeysWith: { $0.union($1) })
     let kept = records.filter { record in
       guard record.contains(where: { $0 != .blank }) else { return false }
-      for filter in definition.filters where valid(filter.field) {
-        if filter.hidden.contains(item(record, filter.field).label) { return false }
+      for (field, hidden) in hiddenKeys where !hidden.isEmpty {
+        if hidden.contains(itemKey(item(record, field).label)) { return false }
       }
       return true
     }

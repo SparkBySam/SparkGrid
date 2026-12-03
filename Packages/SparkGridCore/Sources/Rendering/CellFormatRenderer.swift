@@ -1,4 +1,3 @@
-import AppKit
 import Calc
 import CoreText
 import Formula
@@ -6,6 +5,12 @@ import Foundation
 import GridCore
 import Model
 import NumberFormat
+
+#if canImport(AppKit)
+  import AppKit
+#else
+  import UIKit
+#endif
 
 public enum CellFormatRenderer {
   public static let defaultFontSize: CGFloat = 12
@@ -32,7 +37,13 @@ public enum CellFormatRenderer {
   }
 
   @MainActor private static func familiesNow() -> [String] {
-    NSFontManager.shared.availableFontFamilies
+    #if canImport(AppKit)
+      let families = NSFontManager.shared.availableFontFamilies
+    #else
+      let families = UIFont.familyNames
+    #endif
+    return
+      families
       .filter { !$0.hasPrefix(".") }
       .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
   }
@@ -503,17 +514,33 @@ public enum CellFormatRenderer {
 
     // Any installed family (Avenir Next, say) has a regular face by family name even when no
     // face is called exactly that.
-    var font =
-      NSFont(name: family, size: size)
-      ?? NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: size)
-      ?? NSFont.systemFont(ofSize: size)
-    if format.bold && format.italic {
-      font = NSFontManager.shared.convert(font, toHaveTrait: [.boldFontMask, .italicFontMask])
-    } else if format.bold {
-      font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
-    } else if format.italic {
-      font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
-    }
+    #if canImport(AppKit)
+      var font =
+        NSFont(name: family, size: size)
+        ?? NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: size)
+        ?? NSFont.systemFont(ofSize: size)
+      if format.bold && format.italic {
+        font = NSFontManager.shared.convert(font, toHaveTrait: [.boldFontMask, .italicFontMask])
+      } else if format.bold {
+        font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+      } else if format.italic {
+        font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+      }
+    #else
+      var font =
+        UIFont(name: family, size: size)
+        ?? UIFont(
+          descriptor: UIFontDescriptor(fontAttributes: [.family: family]), size: size)
+      var traits: UIFontDescriptor.SymbolicTraits = []
+      if format.bold { traits.insert(.traitBold) }
+      if format.italic { traits.insert(.traitItalic) }
+      if !traits.isEmpty,
+        let styled = font.fontDescriptor.withSymbolicTraits(
+          font.fontDescriptor.symbolicTraits.union(traits))
+      {
+        font = UIFont(descriptor: styled, size: size)
+      }
+    #endif
     fontLock.lock()
     fontCache[key] = font
     fontLock.unlock()

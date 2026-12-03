@@ -90,28 +90,12 @@ final class RangeSpillTests: XCTestCase {
 
   /// The worksheet XML with every array mark taken out, as a file from before spills.
   private static func withoutArrayMarks(_ data: Data) throws -> Data {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let file = dir.appendingPathComponent("a.xlsx")
-    try data.write(to: file)
-    let unzip = Process()
-    unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-    unzip.arguments = ["-q", file.path, "-d", dir.appendingPathComponent("x").path]
-    try unzip.run()
-    unzip.waitUntilExit()
-    let sheetURL = dir.appendingPathComponent("x/xl/worksheets/sheet1.xml")
-    var xml = try String(contentsOf: sheetURL, encoding: .utf8)
+    // In memory, with the codec's own zip helpers, so it runs on iPad too (no zip tools there).
+    let path = "xl/worksheets/sheet1.xml"
+    var xml = try XCTUnwrap(XLSXCodec.zipEntryString(archiveData: data, entryPath: path))
     xml = xml.replacingOccurrences(of: #" cm="1""#, with: "")
     xml = xml.replacingOccurrences(
       of: #"<f t="array" ref="[A-Z0-9:]+">"#, with: "<f>", options: .regularExpression)
-    try xml.write(to: sheetURL, atomically: true, encoding: .utf8)
-    let zip = Process()
-    zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-    zip.currentDirectoryURL = dir.appendingPathComponent("x")
-    zip.arguments = ["-q", "-r", "../b.xlsx", "."]
-    try zip.run()
-    zip.waitUntilExit()
-    return try Data(contentsOf: dir.appendingPathComponent("b.xlsx"))
+    return try XCTUnwrap(XLSXCodec.replacingZipEntries(data, entries: [path: Data(xml.utf8)]))
   }
 }

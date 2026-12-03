@@ -152,8 +152,11 @@ extension Character {
 
 extension TypedEntry {
   /// A date typed without its year (`3/4`, `15-Mar`, `Mar 15`, `March 15`) is that day of
-  /// `year`, shown `d-mmm`. A day too large for the month makes the number a year instead:
-  /// `2/30` is February 1930, shown `mmm-yy`. As Excel 16.115 reads them (Nov 20).
+  /// `year`. It is shown the way it was typed: `11/28` stays `11/28` (`m/d`), `15-Mar` stays
+  /// `15-Mar` (`d-mmm`), `March 15` stays `March 15` (`mmmm d`). Excel shows all of them
+  /// `d-mmm` (28-Nov), which Sam found surprising (Nov 28); the stored day is Excel's. A day
+  /// too large for the month makes the number a year instead: `2/30` is February 1930, shown
+  /// `m/yy` (2/30). Serials as Excel 16.115 reads them (Nov 20).
   public static func shortDate(_ text: String, year: Int) -> (serial: Int, formatCode: String)? {
     let t = text.trimmingCharacters(in: .whitespaces)
     guard t.count >= 3, t.count <= 14 else { return nil }
@@ -169,12 +172,21 @@ extension TypedEntry {
       else { return nil }
       return Int((day.timeIntervalSince1970 / 86_400).rounded()) + 25_569
     }
-    func resolve(month: Int, number: Int) -> (serial: Int, formatCode: String)? {
+    /// `code` builds the format from the day's code (`dayCode`), or from `yy` when the number
+    /// is read as a year, keeping the order and separator typed.
+    func resolve(month: Int, number: Int, code: (_ dayOrYear: String) -> String, dayCode: String)
+      -> (serial: Int, formatCode: String)?
+    {
       guard (1...12).contains(month), number >= 0 else { return nil }
-      if number >= 1, let serial = date(year, month, number) { return (serial, "d-mmm") }
+      if number >= 1, let serial = date(year, month, number) { return (serial, code(dayCode)) }
       guard number <= 99 else { return nil }
       let fullYear = number < 30 ? 2000 + number : 1900 + number
-      return date(fullYear, month, 1).map { ($0, "mmm-yy") }
+      return date(fullYear, month, 1).map { ($0, code("yy")) }
+    }
+    /// `03` gives `mm` or `dd`, `3` gives `m` or `d`, as typed.
+    func digitsCode(_ typed: Substring, _ letter: String) -> String {
+      let digits = typed.trimmingCharacters(in: .whitespaces)
+      return digits.count >= 2 && digits.hasPrefix("0") ? letter + letter : letter
     }
     // m/d, with spaces allowed around the slash.
     let slash = t.split(separator: "/", omittingEmptySubsequences: false)
@@ -182,23 +194,40 @@ extension TypedEntry {
       let m = Int(slash[0].trimmingCharacters(in: .whitespaces)),
       let n = Int(slash[1].trimmingCharacters(in: .whitespaces))
     {
-      return resolve(month: m, number: n)
+      let monthCode = digitsCode(slash[0], "m")
+      return resolve(
+        month: m, number: n, code: { "\(monthCode)/\($0)" }, dayCode: digitsCode(slash[1], "d"))
     }
     // m-d, as m/d (`1-2` is 2 January, as in other apps).
     let dash = t.split(separator: "-", omittingEmptySubsequences: false)
     if dash.count == 2, let m = Int(dash[0]), let n = Int(dash[1]) {
-      return resolve(month: m, number: n)
+      let monthCode = digitsCode(dash[0], "m")
+      return resolve(
+        month: m, number: n, code: { "\(monthCode)-\($0)" }, dayCode: digitsCode(dash[1], "d"))
     }
     // d-mmm, d mmm, mmm d, mmm-d, with a month's short or full English name.
     let parts = t.split(whereSeparator: { $0 == "-" || $0 == " " })
     guard parts.count == 2 else { return nil }
+    let between = t.contains("-") ? "-" : " "
     if let d = Int(parts[0]), let m = monthNumber(String(parts[1])) {
-      return resolve(month: m, number: d)
+      let monthCode = monthNameCode(String(parts[1]))
+      return resolve(
+        month: m, number: d,
+        code: { $0 == "yy" ? "\(monthCode)-yy" : "\($0)\(between)\(monthCode)" },
+        dayCode: digitsCode(parts[0], "d"))
     }
     if let m = monthNumber(String(parts[0])), let d = Int(parts[1]) {
-      return resolve(month: m, number: d)
+      let monthCode = monthNameCode(String(parts[0]))
+      return resolve(
+        month: m, number: d, code: { "\(monthCode)\(between)\($0)" },
+        dayCode: digitsCode(parts[1], "d"))
     }
     return nil
+  }
+
+  /// `mmm` for a short month name (`Mar`, `Sept`), `mmmm` for a full one (`March`, and `May`).
+  private static func monthNameCode(_ name: String) -> String {
+    name.count > 4 || name.lowercased() == "june" || name.lowercased() == "july" ? "mmmm" : "mmm"
   }
 
   private static func monthNumber(_ name: String) -> Int? {

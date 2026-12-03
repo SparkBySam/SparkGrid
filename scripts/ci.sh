@@ -73,6 +73,7 @@ run_stage lint "$root/scripts/lint.sh"
 run_stage format "$root/scripts/check-format.sh"
 run_stage package "$root/scripts/check-package.sh" release
 run_stage xcodebuild "$root/scripts/check-xcodebuild.sh"
+run_stage ios-package "$root/scripts/check-ios-package.sh"
 run_stage layers "$root/scripts/check-layers.sh"
 run_stage privacy-assets privacy_and_assets
 run_stage ledger "$root/scripts/check-ledger.sh"

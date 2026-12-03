@@ -108,12 +108,8 @@ extension SpreadsheetViewModel {
 
 extension SpreadsheetViewModel {
   /// Where a dropdown list's choices come from.
-  enum DropdownSource: Equatable {
-    /// Choices typed in, saved in the file as `"Open,Won,Lost"`.
-    case items([String])
-    /// Cells holding the choices, such as `$F$2:$F$9` or `Lists!$A$1:$A$5`.
-    case cells(String)
-  }
+  /// Where a dropdown's choices come from: typed in, or cells (the engine's, shared with iPad).
+  typealias DropdownSource = DropdownLists.Source
 
   /// The selection's ranges, for rules and comments.
   private var targetRanges: [CellRange] {
@@ -122,39 +118,17 @@ extension SpreadsheetViewModel {
 
   /// The list rule on the selected cell, if any.
   var selectedDropdownSource: DropdownSource? {
-    guard let rule = listRule(at: selectionAnchor) else { return nil }
-    if let items = rule.inlineListItems { return .items(items) }
-    return rule.listSourceFormula.map { .cells($0) }
+    listRule(at: selectionAnchor).flatMap(DropdownLists.source(of:))
   }
 
   /// Gives the selected cells a dropdown list, replacing any list they had.
   func setDropdown(_ source: DropdownSource) {
     let ranges = targetRanges
-    let formula: String
-    switch source {
-    case .items(let items):
-      let cleaned = items.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-      guard !cleaned.isEmpty else { return }
-      // The file format keeps an inline list in one quoted string, comma separated.
-      let joined = cleaned.map { $0.replacingOccurrences(of: ",", with: " ") }.joined(
-        separator: ",")
-      formula = "\"" + joined.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-    case .cells(let reference):
-      var text = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-      if text.hasPrefix("=") { text.removeFirst() }
-      guard !text.isEmpty else { return }
-      formula = text
-    }
-    let body = "<formula1>\(XLSXCodec.escapeXML(formula))</formula1>"
-    updateFileExtras(actionName: "Dropdown List") { extras in
-      extras.dataValidations = Self.removingLists(from: extras.dataValidations, in: ranges)
-      extras.dataValidations.append(
-        DataValidationRule(
-          ranges: ranges,
-          attributes: #"type="list" allowBlank="1" showErrorMessage="1""#,
-          body: body
-        ))
-    }
+    guard
+      let rules = DropdownLists.setting(
+        source, on: ranges, in: activeSheet.fileExtras.dataValidations)
+    else { return }
+    updateFileExtras(actionName: "Dropdown List") { $0.dataValidations = rules }
     notifyGridRefresh()
   }
 
@@ -162,47 +136,9 @@ extension SpreadsheetViewModel {
   func removeDropdown() {
     let ranges = targetRanges
     updateFileExtras(actionName: "Remove Dropdown List") { extras in
-      extras.dataValidations = Self.removingLists(from: extras.dataValidations, in: ranges)
+      extras.dataValidations = DropdownLists.removingLists(from: extras.dataValidations, in: ranges)
     }
     notifyGridRefresh()
-  }
-
-  /// List rules with `ranges` cut out of them. Other kinds of rule are left alone.
-  private static func removingLists(from rules: [DataValidationRule], in ranges: [CellRange])
-    -> [DataValidationRule]
-  {
-    rules.compactMap { rule in
-      guard rule.isList else { return rule }
-      var kept = rule.ranges
-      for cut in ranges {
-        kept = kept.flatMap { Self.subtract(cut, from: $0) }
-      }
-      guard !kept.isEmpty else { return nil }
-      var next = rule
-      next.ranges = kept
-      return next
-    }
-  }
-
-  /// `range` without the cells of `cut`, as up to four rectangles.
-  static func subtract(_ cut: CellRange, from range: CellRange) -> [CellRange] {
-    let r = range.normalized
-    let c = cut.normalized
-    let top = max(r.minRow, c.minRow)
-    let bottom = min(r.maxRow, c.maxRow)
-    let left = max(r.minCol, c.minCol)
-    let right = min(r.maxCol, c.maxCol)
-    guard top <= bottom, left <= right else { return [range] }
-    func rect(_ r0: Int, _ c0: Int, _ r1: Int, _ c1: Int) -> CellRange? {
-      guard r0 <= r1, c0 <= c1 else { return nil }
-      return CellRange(start: CellAddress(row: r0, col: c0), end: CellAddress(row: r1, col: c1))
-    }
-    return [
-      rect(r.minRow, r.minCol, top - 1, r.maxCol),
-      rect(bottom + 1, r.minCol, r.maxRow, r.maxCol),
-      rect(top, r.minCol, bottom, left - 1),
-      rect(top, right + 1, bottom, r.maxCol),
-    ].compactMap { $0 }
   }
 
   /// The comment on the selected cell, if any.

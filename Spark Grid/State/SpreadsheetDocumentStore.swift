@@ -18,7 +18,15 @@ final class SpreadsheetDocumentStore {
     activeViewModel = created
     return created
   }
-  var fileURL: URL?
+  var fileURL: URL? {
+    didSet {
+      if !isFollowingMove { viewIdentity = fileURL?.absoluteString ?? "untitled" }
+    }
+  }
+  /// What the window's grid is built for: the file as loaded or saved as. A rename or move from
+  /// the title bar keeps it, so the grid, selection and scroll stay as they are.
+  private(set) var viewIdentity = "untitled"
+  @ObservationIgnored private var isFollowingMove = false
   @ObservationIgnored private var recoveryWriteInFlight = false
   @ObservationIgnored private var recoveryNeedsRewrite = false
   /// Main-thread hook once the active sheet can be drawn. The other sheets may still be loading.
@@ -85,9 +93,25 @@ final class SpreadsheetDocumentStore {
   private(set) var startScreenReturnsToDocument = false
 
   var displayTitle: String {
-    if showsStartScreen && !startScreenReturnsToDocument { return "Spark Grid" }
-    let base = fileURL?.lastPathComponent ?? importedName ?? "Untitled"
+    let base = titleName
+    if showsStartScreen && !startScreenReturnsToDocument { return base }
     return isDirty ? "\(base) — Edited" : base
+  }
+
+  /// The window's name without "Edited".
+  var titleName: String {
+    if showsStartScreen && !startScreenReturnsToDocument { return "Spark Grid" }
+    return fileURL?.lastPathComponent ?? importedName ?? "Untitled"
+  }
+
+  /// The file was renamed or moved from the title bar (`WorkbookTitleDocument`): later saves go
+  /// to its new place, and Open Recent lists it there.
+  func fileWasMoved(to url: URL) {
+    guard url != fileURL else { return }
+    isFollowingMove = true
+    fileURL = url
+    isFollowingMove = false
+    noteRecent(url)
   }
 
   var hasOpenFile: Bool { fileURL != nil }

@@ -82,6 +82,9 @@ final class SpreadsheetViewModel {
   /// Why a pivot table from the file was left as it was, after Refresh PivotTable.
   var pivotNotice: String?
   var editText = ""
+  /// The entry a typing suggestion offered (`TypingSuggestion`). Taking it keeps the entry's own
+  /// capitals, as other apps do: "we" taken as West is stored as West.
+  var typingSuggestion: String?
   /// One-line argument signature shown under the formula bar after Insert Function.
   var formulaArgumentHint: String?
   /// Bumped when Insert Function should place the formula-bar caret. Zero means none.
@@ -522,6 +525,38 @@ final class SpreadsheetViewModel {
     // The active range is the last one; keep the first blank cell active.
     selectionRanges = Array(clamped.dropFirst()) + [clamped[0]]
     noteSelectionChanged()
+  }
+
+  /// The selection with the rows a filter just showed again taken out (`FilterSelection`), so
+  /// the cells that were highlighted stay highlighted and the rows that come back are not
+  /// added. The active cell stays where it was when it is still selected.
+  func keepSelection(withoutRevealedRows revealed: Set<Int>) {
+    guard !revealed.isEmpty else { return }
+    let current = selectionRanges.isEmpty ? [selectionRange] : selectionRanges
+    let kept = FilterSelection.ranges(current, without: revealed)
+    guard kept != current, !kept.isEmpty else { return }
+    let anchor = selectionAnchor
+    let activeIndex = kept.lastIndex { $0.contains(anchor) } ?? kept.count - 1
+    var ordered = kept
+    let active = ordered.remove(at: activeIndex)
+    let n = active.normalized
+    // Keep the corner the selection was drawn from, so Shift-arrows grow it the same way.
+    let opposite = CellAddress(
+      row: anchor.row == n.minRow ? n.maxRow : n.minRow,
+      col: anchor.col == n.minCol ? n.maxCol : n.minCol)
+    let fromAnchor = CellRange(start: anchor, end: opposite)
+    if active.contains(anchor), fromAnchor.normalized == n {
+      selectionAnchor = anchor
+      selectionEnd = opposite
+    } else {
+      selectionAnchor = CellAddress(row: n.minRow, col: n.minCol)
+      selectionEnd = CellAddress(row: n.maxRow, col: n.maxCol)
+    }
+    // The last range is the active one and matches the anchor and end.
+    ordered.append(CellRange(start: selectionAnchor, end: selectionEnd))
+    selectionRanges = ordered
+    noteSelectionChanged()
+    syncEditTextFromSelection()
   }
 
   private func setPrimaryRange(from start: CellAddress, to end: CellAddress) {
@@ -1089,6 +1124,7 @@ final class SpreadsheetViewModel {
     }
     formulaArgumentHint = nil
     editText = selectedCell.editableText
+    typingSuggestion = nil
     isEditing = true
     focusedFormulaHighlightIndex = nil
     noteFormulaEditTextChanged()
@@ -1097,6 +1133,12 @@ final class SpreadsheetViewModel {
   func commitEdit() {
     returnToFormulaHome()
     formulaArgumentHint = nil
+    if let suggestion = typingSuggestion,
+      editText.caseInsensitiveCompare(suggestion) == .orderedSame
+    {
+      editText = suggestion
+    }
+    typingSuggestion = nil
     let address = selectionAnchor
     let newValue = editText
     let cell = activeSheet.cell(at: address)
@@ -1745,6 +1787,12 @@ final class SpreadsheetViewModel {
   }
 
   func toggleBold() { updateSelectedFormat { $0.bold.toggle() } }
+
+  /// Format › Cell Styles: the style's look on every selected cell, one Undo step (1.8).
+  func applyCellStyle(_ style: CellStyle) {
+    updateSelectedFormat { style.apply(to: &$0) }
+    undoManager?.setActionName(style.title)
+  }
   func toggleItalic() { updateSelectedFormat { $0.italic.toggle() } }
   func toggleUnderline() { updateSelectedFormat { $0.underline.toggle() } }
   func toggleStrikethrough() { updateSelectedFormat { $0.strikethrough.toggle() } }

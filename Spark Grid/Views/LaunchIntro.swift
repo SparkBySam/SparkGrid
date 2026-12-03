@@ -65,6 +65,39 @@ enum ReleaseNotes {
   }
 
   static let all: [String: [Item]] = [
+    "1.8": [
+      Item(
+        symbol: "paintpalette", title: "Cell styles",
+        detail:
+          "Format › Cell Styles gives cells a ready-made look in one step: Good, Bad, Neutral, "
+          + "Input, Output, Note, headings, Title, Total and more."),
+      Item(
+        symbol: "text.cursor", title: "Typing suggestions",
+        detail:
+          "Start typing text that is already in the column and Spark Grid offers the rest. Press "
+          + "Return to take it. Turn it off in Settings › General › Typing."),
+      Item(
+        symbol: "number", title: "Numbers fit their column",
+        detail:
+          "A long number is rounded to fit its cell instead of running into the next one. The "
+          + "cell keeps every digit."),
+      Item(
+        symbol: "calendar", title: "Dates stay as you typed them",
+        detail: "Type 11/28 and the cell shows 11/28, still a real date for sorting and math."),
+      Item(
+        symbol: "pencil", title: "Rename from the title bar",
+        detail:
+          "Click a workbook's name in its window title to rename it or move it to another "
+          + "folder. File › Rename… and Move To… do the same."),
+      Item(
+        symbol: "arrow.left.and.right", title: "Smoother column resizing",
+        detail: "Cells redraw at the new width as soon as you drag a column's edge."),
+      Item(
+        symbol: "line.3.horizontal.decrease.circle", title: "Filters keep your selection",
+        detail:
+          "Clear a filter and only the cells you had selected stay selected, not the rows "
+          + "that come back."),
+    ],
     "1.7": [
       Item(
         symbol: "function", title: "Over 200 new functions",
@@ -129,7 +162,7 @@ enum ReleaseNotes {
         detail:
           "Settings › General › Readable text on filled cells turns off the automatic change "
           + "of text color on colored cells."),
-    ]
+    ],
   ]
 }
 
@@ -200,6 +233,7 @@ struct WelcomeView: View {
 /// What's New in this version.
 struct WhatsNewView: View {
   @Environment(\.dismissWindow) private var dismissWindow
+  @Environment(\.openURL) private var openURL
 
   private var items: [ReleaseNotes.Item] {
     ReleaseNotes.notes(for: LaunchIntro.currentVersion) ?? []
@@ -228,6 +262,7 @@ struct WhatsNewView: View {
       }
       .frame(maxHeight: 380)
       HStack {
+        Button("Rate Spark Grid", systemImage: "star") { openURL(RatingPrompt.reviewURL) }
         Spacer()
         Button("Continue") { dismissWindow(id: "whatsnew") }
           .keyboardShortcut(.defaultAction)

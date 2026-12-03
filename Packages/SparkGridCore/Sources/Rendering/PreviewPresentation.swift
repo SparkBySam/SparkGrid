@@ -3,6 +3,7 @@ import Formula
 import Foundation
 import GridCore
 import Model
+import NumberFormat
 
 /// What a cell shows in the Finder preview, and how it looks: the grid's text, alignment and
 /// colors without the grid. Formulas the file saved no result for are calculated here when the
@@ -74,6 +75,28 @@ public nonisolated struct PreviewPresentation: Sendable {
       return CellFormatRenderer.displayText(for: value, format: cell.format, fallbackRaw: "")
     }
     return CellFormatRenderer.displayText(raw: cell.raw, format: cell.format)
+  }
+
+  /// The number a cell shows in General, for a picture that rounds it to fit its column as the
+  /// grid does (`GeneralNumberDisplay`); nil for anything else.
+  public func generalNumber(sheet index: Int, at address: CellAddress) -> Double? {
+    let cell = workbook.sheets[index].cell(at: address)
+    if let format = cell.format, format.numberFormat != .general || format.formatCode != nil {
+      return nil
+    }
+    let shown = text(sheet: index, at: address)
+    let value: CellValue
+    if FormulaSyntax.isFormula(cell.raw) {
+      value = self.value(sheet: index, at: address) ?? .blank
+    } else if cell.isText != true,
+      let number = Double(cell.raw.trimmingCharacters(in: .whitespaces))
+    {
+      value = .number(number)
+    } else {
+      return nil
+    }
+    guard case .number(let number) = value, shown == value.displayString else { return nil }
+    return number
   }
 
   /// As the grid draws the cell: general alignment puts numbers on the right, error values use
