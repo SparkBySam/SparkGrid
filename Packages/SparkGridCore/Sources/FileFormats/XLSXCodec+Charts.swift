@@ -147,6 +147,12 @@ extension XLSXCodec {
       """
   }
 
+  /// A Spark Grid chart as the chart part other apps read; iPad draws Mac-made charts from it
+  /// with the same plot as charts from files (Nov 24).
+  public static func chartPartXML(_ chart: SheetChart, sheetName: String) -> String {
+    excelChartXML(chart, sheetName: sheetName)
+  }
+
   private static func excelChartXML(_ chart: SheetChart, sheetName: String) -> String {
     let n = chart.dataRange.normalized
     let safeSheet = sheetName.replacingOccurrences(of: "'", with: "''")

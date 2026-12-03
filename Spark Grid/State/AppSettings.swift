@@ -308,6 +308,12 @@ final class AppSettings {
     didSet { defaults.set(showToolbarLabels, forKey: toolbarLabelsKey) }
   }
 
+  /// Typing the start of text already in the column offers the rest (1.8). On unless turned off;
+  /// iPad reads the same key.
+  var typingSuggestions: Bool {
+    didSet { defaults.set(typingSuggestions, forKey: TypingSuggestion.settingKey) }
+  }
+
   var appearanceMode: AppearanceMode {
     didSet { defaults.set(appearanceMode.rawValue, forKey: appearanceModeKey) }
   }
@@ -374,6 +380,7 @@ final class AppSettings {
       defaults.string(forKey: scrollBarLengthKey).flatMap(ScrollBarLength.init(rawValue:))
       ?? .rowsInUse
     showToolbarLabels = defaults.bool(forKey: toolbarLabelsKey)
+    typingSuggestions = defaults.object(forKey: TypingSuggestion.settingKey) as? Bool ?? true
     if let raw = defaults.string(forKey: appearanceModeKey),
       let mode = AppearanceMode(rawValue: raw)
     {

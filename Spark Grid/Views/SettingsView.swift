@@ -288,6 +288,19 @@ private struct GeneralSettingsTab: View {
         }
       }
 
+      SparkDialogSection(title: "Typing")
+      SparkDialogGroup {
+        SparkDialogRow(label: "Suggest entries from the column") {
+          SparkInfoButton(
+            title: "Suggestions while typing",
+            text: "Typing the start of text already in the column offers the rest, such as West "
+              + "after We. Return or Tab takes it; keep typing to ignore it, or press Delete to "
+              + "remove it, and nothing more is offered in that cell. Only text from the filled "
+              + "cells above and below is offered, and only when one entry matches.")
+          toggle($settings.typingSuggestions)
+        }
+      }
+
       SparkDialogSection(title: "Scrolling")
       SparkDialogGroup {
         SparkDialogRow(label: "Scroll bars") {

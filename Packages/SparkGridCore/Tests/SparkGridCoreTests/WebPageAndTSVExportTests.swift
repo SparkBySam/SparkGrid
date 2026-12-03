@@ -52,4 +52,34 @@ final class WebPageAndTSVExportTests: XCTestCase {
     XCTAssertFalse(html.contains("=B2*2"))
     XCTAssertFalse(html.contains("Secret"))
   }
+
+  /// iPad's Print and PDF (Nov 25): the print area only, a new page at each manual break.
+  func testPrintingKeepsToPrintAreaAndBreaks() {
+    var cells: [CellAddress: Cell] = [:]
+    for row in 0..<6 {
+      for col in 0..<4 { cells[CellAddress(row: row, col: col)] = Cell(raw: "r\(row)c\(col)") }
+    }
+    var sheet = Sheet(name: "S", cells: cells)
+    sheet.fileExtras.printArea = CellRange(
+      start: CellAddress(row: 1, col: 0), end: CellAddress(row: 4, col: 2))
+    sheet.fileExtras.rowBreaks = [3]
+    sheet.fileExtras.columnBreaks = [2, 9]
+    let pages = HTMLExporter.printPages(sheet)
+    XCTAssertEqual(pages.map(\.rows), [1...2, 3...4, 1...2, 3...4])
+    XCTAssertEqual(pages.map(\.columns), [0...1, 0...1, 2...2, 2...2])
+
+    let html = HTMLExporter.export(Workbook(sheets: [sheet]), title: "P", forPrinting: true)
+    XCTAssertEqual(html.components(separatedBy: "<div class=\"page\">").count - 1, 3)
+    XCTAssertTrue(html.contains("r1c0") && html.contains("r4c2"))
+    XCTAssertFalse(html.contains("r0c0"), "outside the print area")
+    XCTAssertFalse(html.contains("r5c0"))
+    XCTAssertFalse(html.contains("c3"))
+    // Down, then across: the second page holds rows 4–5 of columns A–B.
+    let second = html.components(separatedBy: "<div class=\"page\">")[1]
+    XCTAssertTrue(second.contains("r3c1") && !second.contains("r3c2"))
+
+    let plain = HTMLExporter.export(Workbook(sheets: [sheet]), title: "P")
+    XCTAssertTrue(plain.contains("r0c0") && plain.contains("r5c3"))
+    XCTAssertFalse(plain.contains("<div class=\"page\">"))
+  }
 }

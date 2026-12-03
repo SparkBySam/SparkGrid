@@ -17,7 +17,7 @@ Site: [sparkgridapp.com](https://sparkgridapp.com)
 - **Feels like a Mac app.** A fast custom grid with fill handle, multi-range selection, zoom, find and replace, sort, AutoFilter, charts, printing, autosave and undo.
 - **Handles big files.** A 50,000-row ledger opens, scrolls and saves without stalling.
 
-The version on the Mac App Store is 1.1.1. This repository also holds work for 1.2: dropdown lists, comments, hidden rows and sheets, rule filters, fill series, and keeping parts of a file it does not edit yet (such as other apps' charts and pivot tables) so a save does not drop them.
+This repository holds the source of Spark Grid 1.8, the version on the Mac App Store (December 3, 2026). See [what's new](https://sparkgridapp.com/changelog).
 
 ## Build
 

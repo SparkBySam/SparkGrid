@@ -2,8 +2,13 @@ import Foundation
 
 /// When to ask for an App Store rating: after someone has used Spark Grid on several days, and at
 /// most once per version. The system decides whether the prompt actually shows (a few times a
-/// year at most) and draws it. Nothing is sent anywhere by this code.
+/// year at most) and draws it. Nothing is sent anywhere by this code. Shared by the Mac and iPad
+/// (iPad from 1.8).
 enum RatingPrompt {
+  /// The App Store's page for writing a review, for What's New's Rate Spark Grid (1.8): asked
+  /// for by the person, so any time is fine, unlike the system prompt.
+  static let reviewURL = URL(string: "https://apps.apple.com/app/id6811196983?action=write-review")!
+
   static let opensBeforeAsking = 5
   static let daysBeforeAsking = 3
 

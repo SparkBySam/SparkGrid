@@ -16,7 +16,8 @@ let testSettings: [SwiftSetting] = [
 let package = Package(
   name: "SparkGridCore",
   platforms: [
-    .macOS(.v14)
+    .macOS(.v14),
+    .iOS(.v18),
   ],
   products: [
     .library(name: "SparkGridCore", targets: ["SparkGridCore"]),
@@ -121,6 +122,10 @@ let package = Package(
     .testTarget(
       name: "SparkGridCoreTests",
       dependencies: [
+        // Several tests import the umbrella module (`@testable import SparkGridCore`). Xcode's
+        // explicit module build only sees declared dependencies, so without this the iPad
+        // EngineTests build failed: "Unable to resolve module dependency: 'SparkGridCore'".
+        "SparkGridCore",
         "GridCore",
         "NumberFormat",
         "Formula",

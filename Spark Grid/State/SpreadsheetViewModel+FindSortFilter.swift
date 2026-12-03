@@ -193,99 +193,31 @@ extension SpreadsheetViewModel {
     return matches
   }
 
-  /// The query as a pattern, or nil when Regular Expression is off or the pattern is unfinished.
-  var findRegex: NSRegularExpression? {
-    guard findUsesRegex, !findQuery.isEmpty else { return nil }
-    var pattern = findQuery
-    if findEntireCell { pattern = "^(?:" + pattern + ")$" }
-    return try? NSRegularExpression(
-      pattern: pattern, options: findMatchCase ? [] : [.caseInsensitive])
+  /// The Find bar's Match Case, Entire Cell and Regular Expression choices.
+  var findOptions: FindOptions {
+    FindOptions(
+      matchCase: findMatchCase, entireCell: findEntireCell, regularExpression: findUsesRegex)
   }
+
+  /// The query as a pattern, or nil when Regular Expression is off or the pattern is unfinished.
+  var findRegex: NSRegularExpression? { FindReplace.regex(findQuery, findOptions) }
 
   /// True when Regular Expression is on and the query is not a pattern yet (such as `(ab`).
-  var findPatternIsInvalid: Bool {
-    findUsesRegex && !findQuery.isEmpty && findRegex == nil
-  }
+  var findPatternIsInvalid: Bool { FindReplace.patternIsInvalid(findQuery, findOptions) }
 
+  // The rules are the engine's `FindReplace` (Nov 24), shared with iPad.
   private func cellMatchesFind(at address: CellAddress) -> Bool {
-    let query = findQuery
-    guard !query.isEmpty else { return false }
-    let haystack = displayString(at: address)
-    if findUsesRegex {
-      guard let regex = findRegex else { return false }
-      let whole = NSRange(haystack.startIndex..., in: haystack)
-      return regex.firstMatch(in: haystack, range: whole) != nil
-    }
-    if findEntireCell {
-      if findMatchCase {
-        return haystack == query
-      }
-      return haystack.caseInsensitiveCompare(query) == .orderedSame
-    }
-    if findMatchCase {
-      return haystack.contains(query)
-    }
-    return haystack.range(of: query, options: .caseInsensitive) != nil
+    FindReplace.matches(displayString(at: address), query: findQuery, options: findOptions)
   }
 
   private func replaceMatch(at address: CellAddress) -> Bool {
-    let cell = activeSheet.cell(at: address)
-    let display = displayString(at: address)
-    guard cellMatchesFind(at: address) else { return false }
-
-    if FormulaSyntax.isFormula(cell.raw) {
-      // Prefer replacing inside raw formula text when the query appears there;
-      // otherwise leave formulas alone when the match came only from computed display.
-      let raw = cell.raw
-      if let replaced = replacing(in: raw, query: findQuery, replacement: findReplaceText) {
-        setCellValue(replaced, at: address)
-        return true
-      }
-      return false
-    }
-
-    if findEntireCell, !findUsesRegex {
-      setCellValue(findReplaceText, at: address)
-      return true
-    }
-    if let replaced = replacing(in: display, query: findQuery, replacement: findReplaceText) {
-      setCellValue(replaced, at: address)
-      return true
-    }
-    return false
-  }
-
-  private func replacing(in text: String, query: String, replacement: String) -> String? {
-    guard !query.isEmpty else { return nil }
-    if findUsesRegex {
-      guard let regex = findRegex else { return nil }
-      let whole = NSRange(text.startIndex..., in: text)
-      guard regex.firstMatch(in: text, range: whole) != nil else { return nil }
-      return regex.stringByReplacingMatches(in: text, range: whole, withTemplate: replacement)
-    }
-    if findMatchCase {
-      guard text.contains(query) else { return nil }
-      return text.replacingOccurrences(of: query, with: replacement)
-    }
-
-    // Case-insensitive: walk once left-to-right. Never re-search from the start,
-    // or replacements that still contain the query (e.g. a → aa) loop forever.
-    var result = ""
-    result.reserveCapacity(text.count)
-    var searchStart = text.startIndex
-    var replaced = false
-    while searchStart < text.endIndex,
-      let match = text.range(
-        of: query, options: .caseInsensitive, range: searchStart..<text.endIndex)
-    {
-      result.append(contentsOf: text[searchStart..<match.lowerBound])
-      result.append(replacement)
-      searchStart = match.upperBound
-      replaced = true
-    }
-    guard replaced else { return nil }
-    result.append(contentsOf: text[searchStart..<text.endIndex])
-    return result
+    guard
+      let entry = FindReplace.newEntry(
+        raw: activeSheet.cell(at: address).raw, display: displayString(at: address),
+        query: findQuery, replacement: findReplaceText, options: findOptions)
+    else { return false }
+    setCellValue(entry, at: address)
+    return true
   }
 
   // MARK: - Sort
@@ -456,9 +388,14 @@ extension SpreadsheetViewModel {
   func applyFilterChange(_ next: SheetFilterState?, action: String) {
     let before = filterState
     guard before != next else { return }
+    // Rows hidden until now, so the selection can leave out the ones that come back.
+    let hiddenBefore = hiddenRowsForPrint()
     filterState = next
     if next?.range != before?.range {
       filterSortMemory = nil
+    }
+    if !hiddenBefore.isEmpty {
+      keepSelection(withoutRevealedRows: hiddenBefore.subtracting(hiddenRowsForPrint()))
     }
     notifyGridRefresh()
     undoManager?.registerUndo(withTarget: self) { target in

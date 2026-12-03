@@ -164,6 +164,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
       return [
         "Select a cell and type to replace it. Press F2, or double-click, to change what is already there. Return moves down, Tab moves right, and Escape cancels.",
         "Start with an apostrophe (') to keep something as text, such as '00123 or '1-2. Without one, 3/4 or 15-Mar is a date this year, 1 1/2 is one and a half shown as a fraction, and #N/A is the error value.",
+        "Typing the start of text already in the column offers the rest, selected: type We and West appears. Return or Tab takes it, typing on replaces it, and Delete removes it, with nothing more offered in that cell. Settings › General › Typing turns it off.",
         "Edit › Select Blank Cells selects the empty cells in the selection, or in the part of the sheet that holds data when one cell is selected. Edit › Find and Replace searches every cell; Fill Down (Command-D) and Fill Right (Command-R) copy the first cell along the selection.",
         "To move cells, drag the edge of the selection to the new place; formulas that use those cells follow them. Format › Add Fonts adds font files (.ttf, .otf) to the font menu.",
         "Every change can be undone with Command-Z.",
@@ -179,7 +180,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     case .data:
       return [
         "Data › Sort Range sorts by one or more columns. Data › Create a Filter adds filter buttons to the header row; each button lists values to show and rules such as greater than or contains.",
-        "Data › Find Duplicates, Text to Columns and Remove Duplicates help clean up data. Format › Conditional Formatting colors cells by rules, and Data › Create Table turns a range into a styled table. Text with no color of its own turns light or dark so it reads on a cell's fill; to keep text its own color instead, turn off Settings › General › Readable text on filled cells.",
+        "Data › Find Duplicates, Text to Columns and Remove Duplicates help clean up data. Format › Cell Styles gives cells a ready-made look in one step: Good, Bad and Neutral, Input and Output, headings, Title and Total, the styles other spreadsheet apps have. Format › Conditional Formatting colors cells by rules, and Data › Create Table turns a range into a styled table. Text with no color of its own turns light or dark so it reads on a cell's fill; to keep text its own color instead, turn off Settings › General › Readable text on filled cells.",
         "Data › Data Validation says what cells may hold: whole numbers or decimals in a range, dates, times, text of a given length, or a formula that must be TRUE. An entry that breaks the rule is refused, or kept after a warning, as the rule says. Data › Dropdown List gives cells a list of choices.",
         "Data › Goal Seek finds the input that gives a formula the result you want: name the formula cell, the value it should reach and the cell to change, then Keep the answer or Cancel.",
       ]

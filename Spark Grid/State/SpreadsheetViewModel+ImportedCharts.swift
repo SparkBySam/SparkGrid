@@ -14,31 +14,13 @@ extension SpreadsheetViewModel {
     let size: CGSize?
   }
 
-  /// One plotted point. `x` is set for scatter charts.
-  struct ImportedChartPoint: Identifiable, Equatable {
-    let id: Int
-    let label: String
-    let x: Double?
-    let value: Double
-  }
-
-  /// How a value axis labels its numbers, from the first value cell's format.
-  enum ImportedChartValueStyle: Equatable {
-    case plain
-    case currency(symbol: String)
-    case percent
-  }
-
-  struct ImportedChartSeriesData: Identifiable, Equatable {
-    let id: Int
-    let name: String
-    let colorHex: String?
-    let points: [ImportedChartPoint]
-    let valueStyle: ImportedChartValueStyle
-  }
+  /// The plot's data types, shared with the iPad app (`Shared/ChartPlot.swift`).
+  typealias ImportedChartPoint = ChartPoint
+  typealias ImportedChartValueStyle = ChartValueStyle
+  typealias ImportedChartSeriesData = ChartSeriesData
 
   /// Most points drawn per series. A chart over a whole column stays responsive.
-  static let importedChartPointLimit = 2_000
+  static let importedChartPointLimit = ChartSeriesBuilder.pointLimit
 
   /// The active sheet's charts from other apps that Spark Grid can draw.
   var importedChartPlacements: [ImportedChartPlacement] {
@@ -55,48 +37,10 @@ extension SpreadsheetViewModel {
   /// Each series' points from the cells it names, or from the values the file saved where a
   /// cell cannot be read, such as a sheet the file no longer has.
   func importedChartSeries(_ chart: ImportedChart) -> [ImportedChartSeriesData] {
-    chart.series.enumerated().map { index, series in
-      let name: String
-      if let ref = series.nameReference, let first = ref.addresses.first {
-        let shown = chartText(sheetName: ref.sheetName, at: first)
-        name = shown.isEmpty ? series.name : shown
-      } else {
-        name = series.name
-      }
-      let valueCells = Array((series.values?.addresses ?? []).prefix(Self.importedChartPointLimit))
-      let categoryCells = Array(
-        (series.categories?.addresses ?? []).prefix(Self.importedChartPointLimit))
-      let count = max(
-        valueCells.count, min(series.cachedValues.count, Self.importedChartPointLimit))
-      var points: [ImportedChartPoint] = []
-      points.reserveCapacity(count)
-      for point in 0..<count {
-        var value: Double?
-        if point < valueCells.count {
-          value = chartNumber(sheetName: series.values?.sheetName, at: valueCells[point])
-        }
-        if value == nil, point < series.cachedValues.count {
-          value = series.cachedValues[point]
-        }
-        guard let value, value.isFinite else { continue }
-        var label = ""
-        var x: Double?
-        if point < categoryCells.count {
-          let sheet = series.categories?.sheetName
-          label = chartText(sheetName: sheet, at: categoryCells[point])
-          x = chartNumber(sheetName: sheet, at: categoryCells[point])
-        }
-        if label.isEmpty, point < series.cachedCategories.count {
-          label = series.cachedCategories[point]
-          x = x ?? Double(label)
-        }
-        if label.isEmpty { label = "\(point + 1)" }
-        points.append(ImportedChartPoint(id: point, label: label, x: x, value: value))
-      }
-      return ImportedChartSeriesData(
-        id: index, name: name, colorHex: series.colorHex, points: points,
-        valueStyle: chartValueStyle(sheetName: series.values?.sheetName, at: valueCells.first))
-    }
+    ChartSeriesBuilder.series(
+      chart, number: { chartNumber(sheetName: $0, at: $1) },
+      text: { chartText(sheetName: $0, at: $1) },
+      style: { chartValueStyle(sheetName: $0, at: $1) })
   }
 
   /// A Spark Grid chart as series: one per value column, named by its header cell. Count mode
@@ -352,18 +296,7 @@ extension SpreadsheetViewModel {
     }
   }
 
-  /// `<xdr:ext cx="5760000" cy="2700000"/>` in points; 12,700 EMU make a point.
   private static func oneCellAnchorSize(_ anchorXML: String) -> CGSize? {
-    guard
-      let range = anchorXML.range(
-        of: #"<(?:\w+:)?ext\s+cx="(\d+)"\s+cy="(\d+)""#, options: .regularExpression)
-    else { return nil }
-    let tag = String(anchorXML[range])
-    let numbers = tag.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
-    guard numbers.count >= 2 else { return nil }
-    let width = numbers[numbers.count - 2] / 12_700
-    let height = numbers[numbers.count - 1] / 12_700
-    guard width >= 1, height >= 1 else { return nil }
-    return CGSize(width: width, height: height)
+    ChartSeriesBuilder.oneCellAnchorSize(anchorXML)
   }
 }

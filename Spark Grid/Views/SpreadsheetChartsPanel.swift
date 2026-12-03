@@ -387,19 +387,7 @@ struct SheetChartView: View {
   /// reversed domain makes `PositionScaleRange.plotFrame` trap even when the
   /// view is hundreds of points tall. Nil means "do not build a Chart".
   static func plotValueDomain(values: [Double]) -> ClosedRange<Double>? {
-    let finite = values.filter(\.isFinite)
-    guard let rawMax = finite.max(), let rawMin = finite.min() else { return nil }
-    let lower = min(0, rawMin)
-    let span = rawMax - lower
-    let upper: Double
-    if span > 0, span.isFinite {
-      let pad = max(span * 0.08, 0.5)
-      upper = rawMax + (pad.isFinite ? pad : 1)
-    } else {
-      upper = max(rawMax, 0) + 1
-    }
-    guard lower.isFinite, upper.isFinite, lower < upper else { return nil }
-    return lower...upper
+    ChartDomains.plotValueDomain(values: values)
   }
 
   /// Category domain for indexes `0 ..< count`, inset by half a slot so the

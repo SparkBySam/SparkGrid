@@ -1,10 +1,14 @@
-import AppKit
 import Calc
 import Formula
 import Foundation
 import GridCore
 import Model
 import NumberFormat
+#if canImport(AppKit)
+  import AppKit
+#else
+  import UIKit
+#endif
 
 /// Overflow, wrap, and clip geometry shared by the grid, printing, and tests.
 public enum CellTextLayout {

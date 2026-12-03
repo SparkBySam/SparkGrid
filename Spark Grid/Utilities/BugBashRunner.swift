@@ -72,14 +72,20 @@ typealias Cell = SparkGridCore.Cell
       results.append(MainActor.assumeIsolated { printAreaAndPageBreaks() })
       results.append(MainActor.assumeIsolated { pdfExportKeepsPages() })
       results.append(MainActor.assumeIsolated { scrollWhileEditingKeepsColumnText() })
+      results.append(MainActor.assumeIsolated { titleBarRenamesTheFile() })
+      results.append(MainActor.assumeIsolated { typingSuggestsColumnEntries() })
+      results.append(MainActor.assumeIsolated { darkEditorReadableOnLightFill() })
+      results.append(MainActor.assumeIsolated { generalNumbersFitTheirColumn() })
       results.append(MainActor.assumeIsolated { typingOverAValueHidesTheOldText() })
       results.append(MainActor.assumeIsolated { fillSkipsFilteredRows() })
+      results.append(MainActor.assumeIsolated { clearingAFilterKeepsTheSelection() })
       results.append(MainActor.assumeIsolated { printWithoutHeadings() })
       results.append(MainActor.assumeIsolated { frozenTitlesRepeatForALaterRange() })
       results.append(MainActor.assumeIsolated { startScreenOpensTemplates() })
       results.append(MainActor.assumeIsolated { undoCannotUnprotect() })
       results.append(MainActor.assumeIsolated { rangeLocksAndEditableRanges() })
       results.append(MainActor.assumeIsolated { editThenTileScrollShowsEdit() })
+      results.append(MainActor.assumeIsolated { columnResizeRedrawsScrollPictures() })
       results.append(MainActor.assumeIsolated { linksInsertFollowRemove() })
       results.append(MainActor.assumeIsolated { pivotCreateDrawRefreshUndo() })
       results.append(MainActor.assumeIsolated { pivotGroupsDatesByMonth() })
@@ -2077,6 +2083,62 @@ typealias Cell = SparkGridCore.Cell
       return Result(name: name, passed: true, detail: "only the shown rows take the fill")
     }
 
+    /// Sam, Nov 28: cells selected while a filter hides rows stay selected when the filter is
+    /// cleared, and the rows that come back are not added to the selection. Whole columns too.
+    @MainActor
+    private static func clearingAFilterKeepsTheSelection() -> Result {
+      let name = "clearing a filter keeps the selection"
+      var sheet = Sheet(name: "Leads")
+      sheet.setCell(Cell(raw: "Status"), at: .origin)
+      sheet.setCell(Cell(raw: "Note"), at: CellAddress(row: 0, col: 1))
+      for (offset, status) in ["close", "open", "close", "open", "close"].enumerated() {
+        sheet.setCell(Cell(raw: status), at: CellAddress(row: offset + 1, col: 0))
+        sheet.setCell(Cell(raw: "note \(offset + 1)"), at: CellAddress(row: offset + 1, col: 1))
+      }
+      let vm = SpreadsheetViewModel(workbook: Workbook(sheets: [sheet]))
+      let undo = UndoManager()
+      undo.groupsByEvent = false
+      vm.undoManager = undo
+      func step(_ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+      }
+      func selectedRows(col: Int) -> [Int] {
+        (0...6).filter { vm.isAddressSelected(CellAddress(row: $0, col: col)) }
+      }
+      vm.selectRange(from: .origin, to: CellAddress(row: 5, col: 1))
+      step { vm.createFilter() }
+      step { vm.setFilterValues(column: 0, values: ["close"]) }
+      // Drag over the shown rows' cells (rows 2, 4 and 6 on screen), then show every row.
+      vm.selectRange(from: CellAddress(row: 1, col: 0), to: CellAddress(row: 5, col: 1))
+      step { vm.clearAllFilterCriteria() }
+      for col in 0...1 where selectedRows(col: col) != [1, 3, 5] {
+        let rows = selectedRows(col: col)
+        return Result(
+          name: name, passed: false, detail: "Clear Filters: column \(col) rows \(rows)")
+      }
+      let anchor = vm.selectionAnchor
+      guard anchor == CellAddress(row: 1, col: 0) else {
+        return Result(name: name, passed: false, detail: "active cell moved to \(anchor)")
+      }
+      // Undo filters again; the selection is left as it is.
+      undo.undo()
+      guard vm.isRowHiddenByFilter(2), selectedRows(col: 0) == [1, 3, 5] else {
+        return Result(name: name, passed: false, detail: "undo: rows \(selectedRows(col: 0))")
+      }
+      // A whole column picked while filtered keeps every row but the ones the filter hid.
+      vm.selectColumn(1)
+      step { vm.clearFilter() }
+      let columnRows = selectedRows(col: 1)
+      guard columnRows == [0, 1, 3, 5, 6], selectedRows(col: 0).isEmpty else {
+        return Result(
+          name: name, passed: false, detail: "Remove Filter: column B rows \(columnRows)")
+      }
+      return Result(
+        name: name, passed: true, detail: "rows 2, 4 and 6 stay selected; 3 and 5 don't join")
+    }
+
     /// Typing over a cell's value (Sam, 1.3) showed the typed letter over another word: macOS's predicted end of the
     /// word, drawn off the typed letters. Predictions are off, and nothing under the clear editor
     /// (the frame, or the scroll pictures) still shows the old value.
@@ -2395,6 +2457,370 @@ typealias Cell = SparkGridCore.Cell
       return Result(name: name, passed: true, detail: "column text painted on every scroll tick")
     }
 
+    /// General numbers are drawn rounded to fit their column, then scientific, then #, as other
+    /// spreadsheet apps draw them (1.8, Nov 25). The file and formula bar keep every digit.
+    @MainActor
+    private static func generalNumbersFitTheirColumn() -> Result {
+      let name = "general numbers fit their column"
+      var sheet = Sheet(name: "Numbers")
+      let values = ["0.333333333333333", "12345678901234", "42", "471.7808411"]
+      for (row, raw) in values.enumerated() {
+        sheet.setCell(Cell(raw: raw), at: CellAddress(row: row, col: 0))
+        sheet.setCell(Cell(raw: raw), at: CellAddress(row: row, col: 2))
+        sheet.setCell(Cell(raw: raw), at: CellAddress(row: row, col: 4))
+      }
+      // A at the default width, C wide, E narrow; B and D empty so text could run into them.
+      sheet.columnWidths[2] = 260
+      sheet.columnWidths[4] = 34
+      let frame = NSRect(x: 0, y: 0, width: 820, height: 300)
+      let grid = SpreadsheetGridNSView(frame: frame)
+      let window = NSWindow(
+        contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = grid
+      window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+      window.orderFrontRegardless()
+      defer {
+        window.orderOut(nil)
+        window.close()
+      }
+      let viewModel = SpreadsheetViewModel(workbook: Workbook(sheets: [sheet]))
+      grid.viewModel = viewModel
+      grid.layoutSubtreeIfNeeded()
+      grid.testingPaintedTexts = []
+      grid.display()
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+      grid.display()
+      let painted = grid.testingPaintedTexts ?? []
+      grid.testingPaintedTexts = nil
+      let third = painted.filter { $0.hasPrefix("0.333") }
+      var problems: [String] = []
+      if !painted.contains("0.333333333") { problems.append("wide 1/3 not 0.333333333") }
+      if !third.contains(where: { $0.count < 11 }) { problems.append("default 1/3 not rounded") }
+      if painted.contains("0.333333333333333") { problems.append("15 digits drawn") }
+      if !painted.contains("1.23457E+13") { problems.append("wide big number not 1.23457E+13") }
+      if !painted.contains("42") { problems.append("42 changed") }
+      if !painted.contains(where: { $0.hasPrefix("#") }) { problems.append("no # in narrow E") }
+      if viewModel.activeSheet.cell(at: .origin).raw != "0.333333333333333" {
+        problems.append("cell changed")
+      }
+      guard problems.isEmpty else {
+        return Result(
+          name: name, passed: false, detail: "\(problems); painted \(painted.sorted())")
+      }
+      return Result(
+        name: name, passed: true,
+        detail: "drawn: " + painted.sorted().joined(separator: " | "))
+    }
+
+    /// Typing the start of text already in the column offers the rest (1.8, Sam, Nov 24):
+    /// typed into the real field editor, then Return, Delete or more typing.
+    @MainActor
+    private static func typingSuggestsColumnEntries() -> Result {
+      let name = "typing suggests column entries"
+      var sheet = Sheet(name: "Regions")
+      for (row, raw) in ["Region", "West", "East", "West", "North"].enumerated() {
+        sheet.setCell(Cell(raw: raw), at: CellAddress(row: row, col: 0))
+      }
+      let frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+      let grid = SpreadsheetGridNSView(frame: frame)
+      let window = NSWindow(
+        contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      // The app's own field editor, which knows a Delete from typing.
+      let host = SpellFieldEditorHost()
+      window.delegate = host
+      window.isReleasedWhenClosed = false
+      window.contentView = grid
+      window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+      window.orderFrontRegardless()
+      defer {
+        window.orderOut(nil)
+        window.close()
+      }
+      let viewModel = SpreadsheetViewModel(workbook: Workbook(sheets: [sheet]))
+      grid.viewModel = viewModel
+      grid.layoutSubtreeIfNeeded()
+      grid.display()
+      let settings = AppSettings.shared
+      let wasOn = settings.typingSuggestions
+      settings.typingSuggestions = true
+      defer { settings.typingSuggestions = wasOn }
+
+      /// Types `keys` into row `row`, runs `then` on the field editor, presses Return.
+      func type(_ keys: String, row: Int, then: (NSTextView) -> Void = { _ in }) -> (
+        shown: String, selected: NSRange, stored: String
+      ) {
+        viewModel.selection = CellAddress(row: row, col: 0)
+        viewModel.beginEditing()
+        grid.showEditor(selectAll: true)
+        guard let field = window.firstResponder as? NSTextView else { return ("", NSRange(), "") }
+        for key in keys {
+          field.insertText(String(key), replacementRange: field.selectedRange)
+        }
+        let shown = field.string
+        let selected = field.selectedRange
+        then(field)
+        field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let stored = viewModel.activeSheet.cell(at: CellAddress(row: row, col: 0)).raw
+        return (shown, selected, stored)
+      }
+
+      var problems: [String] = []
+      let taken = type("We", row: 5)
+      if taken.shown != "West" || taken.selected != NSRange(location: 2, length: 2) {
+        problems.append("We showed \(taken.shown) \(taken.selected)")
+      }
+      if taken.stored != "West" { problems.append("Return stored \(taken.stored)") }
+      let lower = type("we", row: 6)
+      if lower.stored != "West" { problems.append("we stored \(lower.stored)") }
+      var afterDelete: (text: String, suggestion: String?) = ("", nil)
+      let deleted = type("No", row: 7) {
+        $0.deleteBackward(nil)
+        afterDelete = ($0.string, viewModel.typingSuggestion)
+      }
+      if deleted.shown != "North" || deleted.stored != "No" {
+        problems.append("Delete: showed \(deleted.shown), stored \(deleted.stored)")
+      }
+      // Delete takes only the offered part and forgets the entry (Sam, Dec 1).
+      if afterDelete.text != "No" || afterDelete.suggestion != nil {
+        problems.append(
+          "after Delete: '\(afterDelete.text)', suggestion \(afterDelete.suggestion ?? "none")")
+      }
+      var afterForward: (text: String, suggestion: String?) = ("", nil)
+      let forward = type("We", row: 8) {
+        $0.deleteForward(nil)
+        afterForward = ($0.string, viewModel.typingSuggestion)
+      }
+      if afterForward.text != "We" || afterForward.suggestion != nil || forward.stored != "We" {
+        problems.append(
+          "Forward Delete: '\(afterForward.text)', suggestion "
+            + "\(afterForward.suggestion ?? "none"), stored \(forward.stored)")
+      }
+      // After a Delete, nothing more is offered in that cell (Sam, Dec 1); the next cell offers.
+      var afterMore: (text: String, suggestion: String?) = ("", nil)
+      let more = type("We", row: 9) {
+        $0.deleteBackward(nil)
+        $0.insertText("s", replacementRange: $0.selectedRange)
+        afterMore = ($0.string, viewModel.typingSuggestion)
+      }
+      if afterMore.text != "Wes" || afterMore.suggestion != nil || more.stored != "Wes" {
+        problems.append(
+          "typing after Delete: '\(afterMore.text)', suggestion "
+            + "\(afterMore.suggestion ?? "none"), stored \(more.stored)")
+      }
+      // "We" would now match West and Wes, so the next cell types Ea (only East matches).
+      let nextCell = type("Ea", row: 10)
+      if nextCell.shown != "East" || nextCell.stored != "East" {
+        problems.append(
+          "next cell after a Delete: showed \(nextCell.shown), stored \(nextCell.stored)")
+      }
+      let typedOn = type("Wex", row: 11)
+      if typedOn.stored != "Wex" { problems.append("typing on stored \(typedOn.stored)") }
+      let number = type("4", row: 12)
+      if number.shown != "4" { problems.append("number showed \(number.shown)") }
+      settings.typingSuggestions = false
+      let off = type("Ea", row: 13)
+      if off.stored != "Ea" { problems.append("setting off stored \(off.stored)") }
+      guard problems.isEmpty else {
+        return Result(name: name, passed: false, detail: problems.joined(separator: "; "))
+      }
+      return Result(
+        name: name, passed: true,
+        detail:
+          "We → West (st selected), we → West, Delete and Forward Delete keep the typed "
+          + "letters and forget the entry, We Delete s stays Wes, the next cell offers East, "
+          + "Wex stays, off stays Ea")
+    }
+
+    /// In dark mode, typing in a cell with a light fill showed black text on the field editor's
+    /// dark background (Sam, Dec 1): the editor was styled before it had a field editor. The
+    /// field editor now draws the fill behind text that contrasts with it; unfilled cells keep
+    /// the dark canvas with light text, and light mode is unchanged.
+    @MainActor
+    private static func darkEditorReadableOnLightFill() -> Result {
+      let name = "dark mode editor readable on a light fill"
+      var sheet = Sheet(name: "Fills")
+      var yellow = CellFormat()
+      yellow.fillColor = CodableColor(red: 1, green: 0.949, blue: 0.8, alpha: 1)
+      for row in 0..<4 {
+        var cell = Cell(raw: "")
+        cell.format = yellow
+        sheet.setCell(cell, at: CellAddress(row: row, col: 0))
+      }
+      let frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+      let grid = SpreadsheetGridNSView(frame: frame)
+      let window = NSWindow(
+        contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      let host = SpellFieldEditorHost()
+      window.delegate = host
+      window.isReleasedWhenClosed = false
+      window.contentView = grid
+      window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+      window.orderFrontRegardless()
+      defer {
+        window.orderOut(nil)
+        window.close()
+      }
+      let viewModel = SpreadsheetViewModel(workbook: Workbook(sheets: [sheet]))
+      grid.viewModel = viewModel
+      grid.layoutSubtreeIfNeeded()
+      grid.display()
+
+      func luminance(_ color: NSColor) -> Double {
+        guard let rgb = color.usingColorSpace(.deviceRGB) else { return 0 }
+        return 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent
+          + 0.0722 * rgb.blueComponent
+      }
+      var missing: [String] = []
+      /// Starts editing (row, col) and reads the field editor's background and text colors.
+      func editorColors(row: Int, col: Int) -> (background: NSColor, text: NSColor, draws: Bool)? {
+        viewModel.selection = CellAddress(row: row, col: col)
+        viewModel.beginEditing()
+        grid.showEditor(selectAll: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        defer { grid.hideEditor(commit: false) }
+        guard let field = window.firstResponder as? NSTextView, let text = field.textColor else {
+          let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+          let color = (window.firstResponder as? NSTextView)?.textColor
+          missing.append(
+            "(\(row),\(col)) first responder \(responder), text color \(String(describing: color))")
+          return nil
+        }
+        return (field.backgroundColor, text, field.drawsBackground)
+      }
+
+      // A new grid finishes setting up on the next turns of the run loop, and that closes an
+      // editor opened before it; a window in the app is long past this when someone types.
+      RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+      let yellowLuminance = luminance(NSColor(red: 1, green: 0.949, blue: 0.8, alpha: 1))
+      var problems: [String] = []
+      var seen: [String] = []
+      for (label, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+        window.appearance = NSAppearance(named: appearance)
+        grid.display()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        guard let filled = editorColors(row: 0, col: 0),
+          let plain = editorColors(row: 0, col: 2)
+        else {
+          problems.append("\(label): no field editor " + missing.joined(separator: ", "))
+          continue
+        }
+        let fill = luminance(filled.background)
+        if !filled.draws || abs(fill - yellowLuminance) > 0.02 {
+          problems.append("\(label) yellow cell: editor background \(filled.background)")
+        }
+        if abs(luminance(filled.text) - fill) < 0.5 {
+          problems.append("\(label) yellow cell: text \(filled.text) on its fill")
+        }
+        let canvas = luminance(plain.background)
+        if label == "dark" ? canvas > 0.3 : canvas < 0.7 {
+          problems.append("\(label) unfilled cell: editor background \(plain.background)")
+        }
+        if abs(luminance(plain.text) - canvas) < 0.5 {
+          problems.append("\(label) unfilled cell: text \(plain.text) on its background")
+        }
+        seen.append(
+          String(
+            format: "%@: yellow %.2f text %.2f, unfilled %.2f text %.2f", label, fill,
+            luminance(filled.text), canvas, luminance(plain.text)))
+      }
+      guard problems.isEmpty else {
+        return Result(name: name, passed: false, detail: problems.joined(separator: "; "))
+      }
+      return Result(name: name, passed: true, detail: seen.joined(separator: "; "))
+    }
+
+    /// Clicking the name in a workbook's title bar offers AppKit's rename and move popover, and a
+    /// rename there moves the file and the window's store with it (1.8, Sam, Nov 25).
+    @MainActor
+    private static func titleBarRenamesTheFile() -> Result {
+      let name = "title bar renames the file"
+      let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("RenameCheck-\(UUID().uuidString)", isDirectory: true)
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let original = folder.appendingPathComponent("Rename Check.xlsx")
+      let renamed = folder.appendingPathComponent("Renamed Check.xlsx")
+      FileManager.default.createFile(atPath: original.path, contents: Data("check".utf8))
+
+      let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 300),
+        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+      let controller = NSWindowController(window: window)
+      let document = WorkbookTitleDocument()
+      document.fileURL = original
+      document.fileType = WorkbookTitleDocument.type(of: original)
+      var movedTo: URL?
+      document.onMove = { movedTo = $0 }
+      // As the window's title view attaches it: `controller.document =` alone leaves the controller
+      // out of the document's list, and AppKit's rename and move then find no window.
+      document.addWindowController(controller)
+      window.title = original.lastPathComponent
+      window.orderFrontRegardless()
+      defer {
+        document.removeWindowController(controller)
+        window.orderOut(nil)
+        window.close()
+      }
+
+      // The title bar shows the file as a document: its icon beside the name, which AppKit makes
+      // clickable for its rename and move popover. A click needs the app in front; a test copy
+      // stays in the background so it never takes the screen, so the click itself is Sam's to try.
+      var problems: [String] = []
+      if !document.windowControllers.contains(where: { $0 === controller }) {
+        problems.append("window not the document's")
+      }
+      let bar =
+        window.standardWindowButton(.closeButton)?.superview.map {
+          Self.subviews(of: $0).map { String(describing: type(of: $0)) }
+        } ?? []
+      if !bar.contains("NSThemeDocumentButton") { problems.append("no document title: \(bar)") }
+
+      // The popover's rename is the document's move; the store follows it.
+      var moveError: Error?
+      var finished = false
+      document.move(to: renamed) { error in
+        moveError = error
+        finished = true
+      }
+      let deadline = Date().addingTimeInterval(5)
+      while !finished, Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+      }
+      if let moveError { problems.append("move failed: \(moveError.localizedDescription)") }
+      if !FileManager.default.fileExists(atPath: renamed.path)
+        || FileManager.default.fileExists(atPath: original.path)
+      {
+        problems.append("file not moved")
+      }
+      if movedTo?.lastPathComponent != renamed.lastPathComponent {
+        problems.append("store not told: \(movedTo?.lastPathComponent ?? "nil")")
+      }
+      let store = SpreadsheetDocumentStore()
+      store.fileURL = original
+      let identity = store.viewIdentity
+      store.fileWasMoved(to: renamed)
+      if store.fileURL != renamed || store.viewIdentity != identity
+        || store.titleName != "Renamed Check.xlsx"
+      {
+        problems.append(
+          "store after move: \(store.titleName), view kept \(store.viewIdentity == identity)")
+      }
+      guard problems.isEmpty else {
+        return Result(name: name, passed: false, detail: problems.joined(separator: "; "))
+      }
+      return Result(
+        name: name, passed: true,
+        detail: "document title shown; a move renames the file, the store follows, the grid is kept"
+      )
+    }
+
+    private static func subviews(of view: NSView) -> [NSView] {
+      view.subviews + view.subviews.flatMap { subviews(of: $0) }
+    }
+
     /// The grid draws pictures of the cells while idle and scrolls with them. A cell typed after
     /// that showed its old (blank) value on the next trackpad scroll, until a click (1.3, Nov 10).
     @MainActor
@@ -2462,6 +2888,108 @@ typealias Cell = SparkGridCore.Cell
           detail: "scroll pictures differ from the cells by \(mismatches) samples")
       }
       return Result(name: name, passed: true, detail: "typed cells show in the scroll pictures")
+    }
+
+    /// Dragging a column wider must not leave pictures of the cells drawn at the old width: in
+    /// 1.7 (Sam, Nov 25) a drag changed the sheet without the reload other changes bring, so the
+    /// pictures the grid had cached came back on the next scroll with text at column A's old
+    /// width under the new headers, and new pictures were drawn that way too.
+    @MainActor
+    private static func columnResizeRedrawsScrollPictures() -> Result {
+      let name = "column resize redraws scroll pictures"
+      var sheet = Sheet(name: "People")
+      for row in 0..<300 {
+        sheet.setCell(Cell(raw: "CHRISTOPHER \(row + 1)"), at: CellAddress(row: row, col: 0))
+        sheet.setCell(Cell(raw: "SMITH"), at: CellAddress(row: row, col: 1))
+        sheet.setCell(Cell(raw: "person\(row)@example.com"), at: CellAddress(row: row, col: 2))
+      }
+      let frame = NSRect(x: 0, y: 0, width: 820, height: 520)
+      let grid = SpreadsheetGridNSView(frame: frame)
+      let window = NSWindow(
+        contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = grid
+      window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+      window.orderFrontRegardless()
+      defer {
+        window.orderOut(nil)
+        window.close()
+      }
+      let viewModel = SpreadsheetViewModel(workbook: Workbook(sheets: [sheet]))
+      grid.viewModel = viewModel
+      grid.layoutSubtreeIfNeeded()
+      grid.display()
+      func settle(_ seconds: TimeInterval = 10) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !grid.testingViewportTileCacheReady(), Date() < deadline {
+          RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+      }
+      settle()
+      // The idle warm-up has cached pictures of the screen; the grid itself is drawn live.
+      guard grid.testingViewportTileCacheReady(), !grid.testingScrollTilesPresented else {
+        return Result(name: name, passed: false, detail: "pictures not cached before the drag")
+      }
+      // Drag the edge between A and B 120 points to the right, as with the mouse.
+      let edge = grid.rectForCell(row: 0, col: 0).maxX
+      let y = grid.rectForCell(row: 0, col: 0).minY - 6
+      func send(_ type: NSEvent.EventType, x: CGFloat) {
+        let point = grid.convert(NSPoint(x: x, y: y), to: nil)
+        guard
+          let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        switch type {
+        case .leftMouseDown: grid.mouseDown(with: event)
+        case .leftMouseDragged: grid.mouseDragged(with: event)
+        default: grid.mouseUp(with: event)
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+      }
+      let before = viewModel.activeSheet.columnWidth(for: 0, default: Workbook.defaultColumnWidth)
+      send(.leftMouseDown, x: edge)
+      for step in 1...6 { send(.leftMouseDragged, x: edge + CGFloat(step * 20)) }
+      send(.leftMouseUp, x: edge + 120)
+      let after = viewModel.activeSheet.columnWidth(for: 0, default: Workbook.defaultColumnWidth)
+      guard after > before + 50 else {
+        return Result(
+          name: name, passed: false, detail: "drag did not widen A (\(before) to \(after))")
+      }
+      grid.display()
+      // Scroll down a little at a time, as a trackpad does, and back: each scroll the grid makes
+      // with pictures must show what the cells show.
+      var worst = 0
+      var at = ""
+      var compared = 0
+      for (index, dy) in ([2, 2, 160, 160, 160, -160, -160, -160] as [CGFloat]).enumerated() {
+        settle(3)
+        grid.testingApplyScroll(dx: 0, dy: dy)
+        grid.testingFinishScrollTileFills()
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+          RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+          if grid.testingTilePixelMismatches() <= 0 { break }
+        }
+        let mismatches = grid.testingTilePixelMismatches()
+        if mismatches >= 0 { compared += 1 }
+        if mismatches > worst {
+          worst = mismatches
+          at = "scroll \(index + 1)"
+        }
+      }
+      guard worst == 0 else {
+        return Result(
+          name: name, passed: false,
+          detail: "scroll pictures differ from the cells by \(worst) samples at \(at)")
+      }
+      guard compared > 0 else {
+        return Result(name: name, passed: false, detail: "no scroll used pictures")
+      }
+      return Result(
+        name: name, passed: true,
+        detail: "pictures match the new width on \(compared) of 8 scrolls")
     }
 
     /// FILTER, SORT and UNIQUE fill the cells below them; typing in the way shows #SPILL!.

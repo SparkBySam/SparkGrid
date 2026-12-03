@@ -98,6 +98,36 @@ final class PivotTests: XCTestCase {
     XCTAssertNil(
       PivotTable.calculate(headers: headers, records: records, definition: PivotDefinition()))
   }
+
+  /// As Excel 16.115 shows them (checked Nov 25): items that differ only in case are one item,
+  /// labelled with the spelling first met in the source.
+  func testItemsDifferingOnlyInCaseAreOneItem() throws {
+    let rows: [[CellValue]] = [
+      [.string("West"), .number(120)], [.string("East"), .number(80)],
+      [.string("west"), .number(95)], [.string("Westfield"), .number(60)],
+      [.string("WEST"), .number(10)], [.string("east"), .number(5)],
+    ]
+    let definition = PivotDefinition(rows: [0], values: [.init(field: 1, aggregate: .sum)])
+    let table = try XCTUnwrap(
+      PivotTable.calculate(headers: ["Region", "Sales"], records: rows, definition: definition))
+    XCTAssertEqual(
+      table.cells.map(texts),
+      [
+        ["Region", "Sum of Sales"], ["East", "85"], ["West", "225"], ["Westfield", "60"],
+        ["Grand Total", "370"],
+      ])
+    XCTAssertEqual(
+      PivotTable.items(records: rows, field: 0, group: nil), ["East", "West", "Westfield"])
+
+    // Hiding an item hides every spelling of it, whichever spelling the filter saved.
+    var filtered = definition
+    filtered.filters = [.init(field: 0, hidden: ["WEST"])]
+    let hidden = try XCTUnwrap(
+      PivotTable.calculate(headers: ["Region", "Sales"], records: rows, definition: filtered))
+    XCTAssertEqual(
+      hidden.cells.map(texts),
+      [["Region", "Sum of Sales"], ["East", "85"], ["Westfield", "60"], ["Grand Total", "145"]])
+  }
 }
 
 final class PivotFileTests: XCTestCase {
@@ -185,4 +215,5 @@ final class PivotDateGroupTests: XCTestCase {
     XCTAssertEqual(labels, ["Jan 2025", "Jan 2026", "Apr 2026", "unknown", "Grand Total"])
     XCTAssertEqual(table.cells[2][1], .number(3))
   }
+
 }

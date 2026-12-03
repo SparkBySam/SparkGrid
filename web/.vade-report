@@ -1,0 +1,51 @@
+# Vercel Web Analytics Installation
+
+Successfully installed and configured Vercel Web Analytics for the Spark Grid static website.
+
+## Implementation Details
+
+This is a static HTML website (not a framework-based application), so I followed the vanilla JavaScript installation method from the official Vercel documentation.
+
+### Changes Made
+
+Added the Vercel Analytics script tag to all 8 HTML files in the project:
+
+**Modified Files:**
+- `web/index.html` - Homepage
+- `web/changelog/index.html` - Changelog page
+- `web/launch/index.html` - Launch page
+- `web/legal/index.html` - Legal/Terms page
+- `web/press/index.html` - Press kit page
+- `web/privacy/index.html` - Privacy policy page
+- `web/support/index.html` - Support page
+- `web/what-works/index.html` - What works page
+
+### Script Added
+
+Each HTML file now includes this script tag in the `<head>` section, right after the stylesheet link:
+
+```html
+<script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
+```
+
+### How It Works
+
+- The script is loaded with the `defer` attribute, ensuring it doesn't block page rendering
+- Uses the CDN-hosted version (`https://cdn.vercel-insights.com/v1/script.js`)
+- No package manager dependencies required (static HTML site)
+- No build step needed - works immediately upon deployment
+
+### Next Steps
+
+To activate analytics tracking:
+1. Enable Web Analytics in the Vercel project dashboard
+2. Deploy the site to Vercel
+3. Verify tracking is working by checking the browser's Network tab for requests to `/_vercel/insights/view`
+
+### Documentation Sources
+
+Installation instructions were fetched from:
+- Official Vercel Analytics Quickstart: https://vercel.com/docs/analytics/quickstart
+- Vercel Analytics Package Documentation: https://vercel.com/docs/analytics/package
+
+This implementation follows the official vanilla JavaScript method for static HTML sites.

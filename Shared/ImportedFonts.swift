@@ -1,12 +1,13 @@
-import AppKit
 import CoreText
+import Foundation
 import SparkGridCore
 import UniformTypeIdentifiers
 
-/// Fonts people add to Spark Grid (Format › Add Fonts…): copied into Spark Grid's own folder and
-/// loaded for Spark Grid each time it opens, so they show in the font menu without installing
-/// them for the whole Mac (asked for by Sam, Nov 19). A file that uses one shows the Mac's
-/// standard font on a Mac that does not have it.
+/// Fonts people add to Spark Grid (Format › Add Fonts… on the Mac, the font menu's Add Fonts… on
+/// iPad): copied into Spark Grid's own folder and loaded for Spark Grid each time it opens, so
+/// they show in the font menu without installing them for the whole device (asked for by Sam,
+/// Nov 19). A file that uses one shows the standard font where it isn't added. Shared with iPad
+/// since Nov 25; the Mac's file panel is in the Mac app.
 @MainActor
 enum ImportedFonts {
   static var folder: URL? {
@@ -31,30 +32,15 @@ enum ImportedFonts {
     CellFormatRenderer.reloadInstalledFontFamilies()
   }
 
-  /// Asks for font files, copies and loads them, and says which families were added.
-  static func chooseAndAdd(in window: NSWindow?, then done: @escaping ([String]) -> Void) {
-    let panel = NSOpenPanel()
-    panel.allowsMultipleSelection = true
-    panel.canChooseDirectories = false
-    panel.allowedContentTypes = [.font]
-    panel.message = "Choose font files (.ttf, .otf or .ttc) to use in Spark Grid."
-    panel.prompt = "Add Fonts"
-    let handle: (NSApplication.ModalResponse) -> Void = { response in
-      guard response == .OK else { return }
-      done(add(panel.urls))
-    }
-    if let window {
-      panel.beginSheetModal(for: window, completionHandler: handle)
-    } else {
-      handle(panel.runModal())
-    }
-  }
-
+  /// Copies and loads font files, and says which families they add. Files from outside the app
+  /// (iPad's Files) are read inside their access.
   static func add(_ urls: [URL]) -> [String] {
     guard let folder else { return [] }
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var families: [String] = []
     for url in urls where fileExtensions.contains(url.pathExtension.lowercased()) {
+      let reading = url.startAccessingSecurityScopedResource()
+      defer { if reading { url.stopAccessingSecurityScopedResource() } }
       let copy = folder.appendingPathComponent(url.lastPathComponent)
       if FileManager.default.fileExists(atPath: copy.path) {
         CTFontManagerUnregisterFontsForURL(copy as CFURL, .process, nil)

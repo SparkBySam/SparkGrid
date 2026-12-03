@@ -86,16 +86,18 @@ Agreed with Sam on Nov 17, 2026; added to the same day and on Nov 18:
 
 **Ideas for 1.8 and later** (Sam, Nov 21, 2026: "more visual themes", "always can use more formulas", "what else?"; not ordered yet)
 
-- More visual themes: whole-app themes beyond Spark amber (accent, grid line and header colors, a few dark and light variants), cell styles (Title, Heading, Good, Bad, Neutral, Input, Total) to apply in one click, more table styles, and chart color themes
-- More formulas: the rest of docs/function-parity.md, Excel's newest ones (REGEXTEST, REGEXEXTRACT, REGEXREPLACE, TRIMRANGE, PERCENTOF), and structured references to tables (Table1[Sales]). Skip cube, web, RTD and STOCKHISTORY functions, which need a data connection
+- More visual themes: whole-app themes beyond Spark amber (accent, grid line and header colors, a few dark and light variants), cell styles (Title, Heading, Good, Bad, Neutral, Input, Total) to apply in one click (cell styles in 1.8, picked Nov 25, on `claude/1.8-cell-styles`), more table styles, and chart color themes
+- More formulas: the rest of docs/function-parity.md, Excel's newest ones (TRIMRANGE, PERCENTOF; the REGEX functions went into 1.7), and structured references to tables (Table1[Sales]). Skip cube, web, RTD and STOCKHISTORY functions, which need a data connection
 - Formula auditing: trace precedents and dependents with arrows, and Evaluate Formula step by step (goes well with Formula Help's Explain)
 - What-if tools after Goal Seek: Data Tables, Scenarios and a Solver for several inputs and limits
 - Checkboxes in cells (Excel's checkbox cells), and slicers for tables and pivot tables
 - Chart types still missing: waterfall, combo (bars and a line), histogram, box and whisker, funnel, radar
-- General numbers rounded to fit the column, as Excel shows them (471.7808411 in a narrow column), not always 15 digits
+- General numbers rounded to fit the column, as Excel shows them (471.7808411 in a narrow column), not always 15 digits. In 1.8 (Sam picked it Nov 25), on `claude/1.8-general-rounding`
 - Goal Seek and other big recalculations off the main thread, so the window never pauses
 - Headers and footers when printing (page numbers, file name, date)
 - An undo history list to step back several changes at once
+- Suggestions while typing in a cell (Sam, Nov 24): typing the start of text already in the column offers the rest, as other spreadsheet apps do ("We" offers "West"); Tab or Return takes it, typing on ignores it. An option in Settings on Mac and iPad. Formula names already complete this way In 1.8 (Sam picked it Nov 25), on `claude/1.8-typing-suggestions`
+- Keep the selection when a filter is cleared (Sam, Nov 28): cells selected while a filter hides rows stay selected when the filter is cleared or loosened, and the rows that come back are not added to the selection (a column picked while filtered keeps all its rows but those). Built on `claude/project-thread-4qfhy9` (Mac), for after 1.8 unless Sam wants it in
 
 **Earlier ideas for 1.6 and later** (Sam, Nov 18, 2026; not ordered yet)
 

@@ -8,6 +8,13 @@ struct SpreadsheetFileCommands: Commands {
   @FocusedValue(\.documentStore) private var store: SpreadsheetDocumentStore?
   @Bindable private var settings = AppSettings.shared
 
+  /// The front workbook's title-bar document, when its workbook has a file.
+  private var titleDocument: WorkbookTitleDocument? {
+    guard let store, store.fileURL != nil else { return nil }
+    return WorkbookWindows.shared.window(of: store)?.windowController?.document
+      as? WorkbookTitleDocument
+  }
+
   var body: some Commands {
     CommandGroup(replacing: .newItem) {
       // A new workbook opens in a new window, as other Mac apps do.
@@ -51,6 +58,13 @@ struct SpreadsheetFileCommands: Commands {
       }
       .hotkey(.saveAs, settings)
       .disabled(store == nil)
+
+      // As other Mac apps have them: the name becomes editable in the title bar, or a panel picks
+      // a new folder. AppKit moves the file (`WorkbookTitleDocument`).
+      Button("Rename…") { titleDocument?.rename(nil) }
+        .disabled(titleDocument == nil)
+      Button("Move To…") { titleDocument?.move(nil) }
+        .disabled(titleDocument == nil)
 
       Button("Browse Versions…") {
         guard let store else { return }

@@ -740,6 +740,12 @@ public final class WorkbookSession {
     func sortsBefore(_ lhs: RowPack, _ rhs: RowPack) -> Bool {
       for (index, level) in levels.enumerated() {
         guard lhs.keys.indices.contains(index), rhs.keys.indices.contains(index) else { break }
+        // Empty cells go last whichever way the sort runs, as in Excel (Nov 24: a TOTAL row
+        // with an empty key sorted to the top).
+        // (A blank cell's number reads as 0; what it shows is what counts.)
+        let leftEmpty = lhs.keys[index].text.isEmpty
+        let rightEmpty = rhs.keys[index].text.isEmpty
+        if leftEmpty != rightEmpty { return rightEmpty }
         let cmp = compare(lhs.keys[index], rhs.keys[index])
         if cmp == .orderedSame { continue }
         return level.ascending ? cmp == .orderedAscending : cmp == .orderedDescending
