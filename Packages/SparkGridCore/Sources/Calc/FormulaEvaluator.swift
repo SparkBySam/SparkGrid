@@ -56,6 +56,9 @@ public nonisolated struct FormulaEvaluator {
   public var rowHidden: (String, Int) -> Bool = { _, _ in false }
   /// Whether the sheet's filter hides a row (every SUBTOTAL leaves those out).
   public var rowFiltered: (String, Int) -> Bool = { _, _ in false }
+  /// A cell's number format, its column's width and whether it is locked, by sheet name and
+  /// address (CELL's "format", "width", "color", "parentheses" and "protect").
+  public var cellFacts: (String, CellAddress) -> CellFacts? = { _, _ in nil }
   /// The workbook's sheet names in tab order (SHEET, SHEETS).
   public var sheetNames: () -> [String] = { [] }
   /// Defaults to a modest grid so open ranges don't explode when extent isn't wired.
@@ -276,8 +279,17 @@ public nonisolated struct FormulaEvaluator {
     case .array(let rows):
       // SUM({1,2,3}) adds every item.
       return rows.flatMap { $0.map { evaluate($0) } }
+    case .call(let name, let args) where name == FormulaExpr.unionFunction:
+      // LARGE((A1:A3,C1:C3),1): every cell of each reference, one after the other.
+      return args.flatMap { arrayEvaluate($0, cache: cache) }
     case .namedRange(let name):
+      // Names that read each other: a cycle, as in `evaluate` (this path recursed until the stack
+      // ran out).
+      let key = name.lowercased()
+      if budget.names.contains(key) { return [.error(.cycle)] }
       guard let resolved = namedRangeLookup(name) else { return [.error(.name)] }
+      budget.names.insert(key)
+      defer { budget.names.remove(key) }
       return arrayEvaluate(resolved, cache: cache)
     case .range(let start, let end):
       return rangeCellValues(start: start, end: end)
@@ -504,7 +516,7 @@ public nonisolated struct FormulaEvaluator {
   private func evalCall(_ name: String, _ args: [FormulaExpr]) -> CellValue {
     let name = canonicalFunctionName(name)
     let profileStart = recalcProfile != nil ? CFAbsoluteTimeGetCurrent() : 0
-    let result = evalCallBody(name, args)
+    let result = evalCallBody(name, Self.splicingUnions(name, args))
     if let profile = recalcProfile {
       profile.recordEval(
         function: name.uppercased(), seconds: CFAbsoluteTimeGetCurrent() - profileStart)
@@ -601,7 +613,8 @@ public nonisolated struct FormulaEvaluator {
       guard args.count == 1 else { return .error(.value) }
       let value = evaluate(args[0])
       if case .error = value { return value }
-      return .number(Double(value.asString.count))
+      // UTF-16 units, as Excel counts: an emoji is 2, a Thai tone mark 1 of its own.
+      return .number(Double(value.asString.utf16.count))
     case "LEFT":
       return substring(args, fromStart: true)
     case "RIGHT":
@@ -637,7 +650,15 @@ public nonisolated struct FormulaEvaluator {
     case "ISFORMULA":
       return evalISFORMULA(args)
     case "CELL":
+      if Self.isCellWidth(args) {
+        // CELL("width") gives the width and whether it is the default, spilled across.
+        if spillIsBlocked { return .error(.spill) }
+        return evaluateArray(.call(name, args)).first
+      }
       return evalCELL(args)
+    case FormulaExpr.unionFunction:
+      // A union on its own in a cell, as `=(A1,B1)`, has no single value.
+      return .error(.value)
     case "PERCENTILE.EXC":
       return evalPercentileExc(args, quartile: false)
     case "QUARTILE.EXC":
@@ -1467,11 +1488,18 @@ public nonisolated struct FormulaEvaluator {
     }
     guard count >= 0 else { return .error(.value) }
     let n = Int(count.rounded(.down))
-    let chars = Array(value.asString)
+    let units = Array(value.asString.utf16)
     if fromStart {
-      return .string(String(chars.prefix(n)))
+      return .string(Self.excelText(units.prefix(n)))
     }
-    return .string(String(chars.suffix(n)))
+    return .string(Self.excelText(units.suffix(n)))
+  }
+
+  /// Text from UTF-16 units, which LEN, LEFT, MID, RIGHT, FIND, SEARCH and REPLACE count in, as
+  /// Excel does. Half of a pair (an emoji cut in two) becomes U+FFFD, one unit like the half.
+  static func excelText<Units: Collection>(_ units: Units) -> String
+  where Units.Element == UInt16 {
+    String(decoding: units, as: UTF16.self)
   }
 
   private func extreme(_ args: [FormulaExpr], pickMin: Bool) -> CellValue {
@@ -1597,6 +1625,7 @@ public enum FormulaDependencies {
   ) -> (deps: Set<CellAddress>, ranges: [CellRange]) {
     var deps: Set<CellAddress> = []
     var ranges: [CellRange] = []
+    var expandedNames: Set<String> = []
     collectForIngest(
       expr,
       activeSheetName: activeSheetName,
@@ -1604,6 +1633,7 @@ public enum FormulaDependencies {
       maxCol: maxCol,
       collectWatchedRanges: collectWatchedRanges,
       namedRangeLookup: namedRangeLookup,
+      expandedNames: &expandedNames,
       intoDeps: &deps,
       intoRanges: &ranges
     )
@@ -1617,6 +1647,7 @@ public enum FormulaDependencies {
     maxCol: Int,
     collectWatchedRanges: Bool,
     namedRangeLookup: (String) -> FormulaExpr?,
+    expandedNames: inout Set<String>,
     intoDeps: inout Set<CellAddress>,
     intoRanges: inout [CellRange]
   ) {
@@ -1624,7 +1655,8 @@ public enum FormulaDependencies {
     case .number, .string, .boolean, .error, .missing, .array:
       break
     case .namedRange(let name):
-      if let resolved = namedRangeLookup(name) {
+      // Each name once per formula: names that read each other would never end.
+      if expandedNames.insert(name.uppercased()).inserted, let resolved = namedRangeLookup(name) {
         collectForIngest(
           resolved,
           activeSheetName: activeSheetName,
@@ -1632,6 +1664,7 @@ public enum FormulaDependencies {
           maxCol: maxCol,
           collectWatchedRanges: collectWatchedRanges,
           namedRangeLookup: namedRangeLookup,
+          expandedNames: &expandedNames,
           intoDeps: &intoDeps,
           intoRanges: &intoRanges
         )
@@ -1669,6 +1702,7 @@ public enum FormulaDependencies {
         maxCol: maxCol,
         collectWatchedRanges: collectWatchedRanges,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         intoDeps: &intoDeps,
         intoRanges: &intoRanges
       )
@@ -1680,6 +1714,7 @@ public enum FormulaDependencies {
         maxCol: maxCol,
         collectWatchedRanges: collectWatchedRanges,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         intoDeps: &intoDeps,
         intoRanges: &intoRanges
       )
@@ -1690,6 +1725,7 @@ public enum FormulaDependencies {
         maxCol: maxCol,
         collectWatchedRanges: collectWatchedRanges,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         intoDeps: &intoDeps,
         intoRanges: &intoRanges
       )
@@ -1715,6 +1751,7 @@ public enum FormulaDependencies {
           maxCol: maxCol,
           collectWatchedRanges: collectWatchedRanges,
           namedRangeLookup: namedRangeLookup,
+          expandedNames: &expandedNames,
           intoDeps: &intoDeps,
           intoRanges: &intoRanges
         )
@@ -1731,12 +1768,14 @@ public enum FormulaDependencies {
     namedRangeLookup: (String) -> FormulaExpr? = { _ in nil }
   ) -> [CellRange] {
     var ranges: [CellRange] = []
+    var expandedNames: Set<String> = []
     collectWatchedRanges(
       expr,
       activeSheetName: activeSheetName,
       maxRow: maxRow,
       maxCol: maxCol,
       namedRangeLookup: namedRangeLookup,
+      expandedNames: &expandedNames,
       into: &ranges
     )
     return ranges
@@ -1748,19 +1787,22 @@ public enum FormulaDependencies {
     maxRow: Int,
     maxCol: Int,
     namedRangeLookup: (String) -> FormulaExpr?,
+    expandedNames: inout Set<String>,
     into ranges: inout [CellRange]
   ) {
     switch expr {
     case .number, .string, .boolean, .error, .missing, .array:
       break
     case .namedRange(let name):
-      if let resolved = namedRangeLookup(name) {
+      // Each name once per formula: names that read each other would never end.
+      if expandedNames.insert(name.uppercased()).inserted, let resolved = namedRangeLookup(name) {
         collectWatchedRanges(
           resolved,
           activeSheetName: activeSheetName,
           maxRow: maxRow,
           maxCol: maxCol,
           namedRangeLookup: namedRangeLookup,
+          expandedNames: &expandedNames,
           into: &ranges
         )
       }
@@ -1792,6 +1834,7 @@ public enum FormulaDependencies {
         maxRow: maxRow,
         maxCol: maxCol,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         into: &ranges
       )
     case .binary(_, let lhs, let rhs):
@@ -1801,6 +1844,7 @@ public enum FormulaDependencies {
         maxRow: maxRow,
         maxCol: maxCol,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         into: &ranges
       )
       collectWatchedRanges(
@@ -1809,6 +1853,7 @@ public enum FormulaDependencies {
         maxRow: maxRow,
         maxCol: maxCol,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         into: &ranges
       )
     case .call(_, let args):
@@ -1819,6 +1864,7 @@ public enum FormulaDependencies {
           maxRow: maxRow,
           maxCol: maxCol,
           namedRangeLookup: namedRangeLookup,
+          expandedNames: &expandedNames,
           into: &ranges
         )
       }
@@ -1834,12 +1880,14 @@ public enum FormulaDependencies {
     namedRangeLookup: (String) -> FormulaExpr? = { _ in nil }
   ) -> Set<CellAddress> {
     var deps: Set<CellAddress> = []
+    var expandedNames: Set<String> = []
     collect(
       expr,
       activeSheetName: activeSheetName,
       maxRow: maxRow,
       maxCol: maxCol,
       namedRangeLookup: namedRangeLookup,
+      expandedNames: &expandedNames,
       into: &deps
     )
     return deps
@@ -1851,19 +1899,22 @@ public enum FormulaDependencies {
     maxRow: Int,
     maxCol: Int,
     namedRangeLookup: (String) -> FormulaExpr?,
+    expandedNames: inout Set<String>,
     into deps: inout Set<CellAddress>
   ) {
     switch expr {
     case .number, .string, .boolean, .error, .missing, .array:
       break
     case .namedRange(let name):
-      if let resolved = namedRangeLookup(name) {
+      // Each name once per formula: names that read each other would never end.
+      if expandedNames.insert(name.uppercased()).inserted, let resolved = namedRangeLookup(name) {
         collect(
           resolved,
           activeSheetName: activeSheetName,
           maxRow: maxRow,
           maxCol: maxCol,
           namedRangeLookup: namedRangeLookup,
+          expandedNames: &expandedNames,
           into: &deps
         )
       }
@@ -1895,6 +1946,7 @@ public enum FormulaDependencies {
         maxRow: maxRow,
         maxCol: maxCol,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         into: &deps
       )
     case .binary(_, let lhs, let rhs):
@@ -1904,6 +1956,7 @@ public enum FormulaDependencies {
         maxRow: maxRow,
         maxCol: maxCol,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         into: &deps
       )
       collect(
@@ -1912,6 +1965,7 @@ public enum FormulaDependencies {
         maxRow: maxRow,
         maxCol: maxCol,
         namedRangeLookup: namedRangeLookup,
+        expandedNames: &expandedNames,
         into: &deps
       )
     case .call(_, let args):
@@ -1922,6 +1976,7 @@ public enum FormulaDependencies {
           maxRow: maxRow,
           maxCol: maxCol,
           namedRangeLookup: namedRangeLookup,
+          expandedNames: &expandedNames,
           into: &deps
         )
       }

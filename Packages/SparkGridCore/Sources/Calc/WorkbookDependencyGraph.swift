@@ -206,6 +206,9 @@ public nonisolated struct WorkbookGraphInput: Sendable {
   public var sheetIDsByName: [String: Int]
   public var fallbackMaxRow: Int
   public var fallbackMaxCol: Int
+  /// Defined names that are formulas (`=Data!$B$1*2`, an OFFSET range): their refers-to text, by
+  /// upper-cased name. A formula using one reads what the name's formula reads.
+  public var formulaNames: [String: String] = [:]
 }
 
 extension WorkbookDependencyGraph {
@@ -327,9 +330,10 @@ extension WorkbookDependencyGraph {
   ) -> (cells: [FormulaCoord], ranges: [FormulaRangeRef]) {
     var cells: [FormulaCoord] = []
     var ranges: [FormulaRangeRef] = []
+    var namesSeen: Set<String> = []
     collect(
-      expr, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey, cells: &cells,
-      ranges: &ranges)
+      expr, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey,
+      namesSeen: &namesSeen, cells: &cells, ranges: &ranges)
     return (cells, ranges)
   }
 
@@ -338,6 +342,7 @@ extension WorkbookDependencyGraph {
     formulaSheet: Int,
     input: WorkbookGraphInput,
     namesByKey: [String: WorkbookGraphInput.Name],
+    namesSeen: inout Set<String>,
     cells: inout [FormulaCoord],
     ranges: inout [FormulaRangeRef]
   ) {
@@ -345,7 +350,18 @@ extension WorkbookDependencyGraph {
     case .number, .string, .boolean, .error, .missing, .array:
       break
     case .namedRange(let name):
-      guard let named = namesByKey[name.uppercased()] else { return }
+      let key = name.uppercased()
+      guard let named = namesByKey[key] else {
+        // A name that is a formula reads what its formula reads. Each name is followed once per
+        // formula, so names that read each other, or the same name many times, end quickly.
+        guard let text = input.formulaNames[key], namesSeen.insert(key).inserted,
+          let formula = NamedFormulas.expression(forText: text)
+        else { return }
+        collect(
+          formula, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey,
+          namesSeen: &namesSeen, cells: &cells, ranges: &ranges)
+        return
+      }
       appendArea(
         sheetID: named.sheetID,
         minRow: named.minRow,
@@ -406,14 +422,20 @@ extension WorkbookDependencyGraph {
       )
     case .unary(_, let inner):
       collect(
-        inner, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey, cells: &cells,
+        inner, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey,
+        namesSeen: &namesSeen,
+        cells: &cells,
         ranges: &ranges)
     case .binary(_, let lhs, let rhs):
       collect(
-        lhs, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey, cells: &cells,
+        lhs, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey,
+        namesSeen: &namesSeen,
+        cells: &cells,
         ranges: &ranges)
       collect(
-        rhs, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey, cells: &cells,
+        rhs, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey,
+        namesSeen: &namesSeen,
+        cells: &cells,
         ranges: &ranges)
     case .call(let name, let args):
       // INDIRECT and OFFSET can read any cell of any sheet, known only when they run: an edit anywhere
@@ -427,7 +449,9 @@ extension WorkbookDependencyGraph {
       }
       for arg in args {
         collect(
-          arg, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey, cells: &cells,
+          arg, formulaSheet: formulaSheet, input: input, namesByKey: namesByKey,
+          namesSeen: &namesSeen,
+          cells: &cells,
           ranges: &ranges)
       }
     }

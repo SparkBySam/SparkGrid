@@ -33,10 +33,22 @@ final class SpreadsheetDocumentStore {
   var onActiveSheetReady: ((Workbook) -> Void)?
   /// True while sheets after the active one are still being read. Edits stay on the grid.
   private(set) var isLoadingRemainder = false
+  /// A big CSV being read in the background, or nil.
+  @ObservationIgnored private var opening: OpeningState?
+  /// How much of a big CSV has been read, 0 to 1, while it is read; nil otherwise.
+  private(set) var openingFraction: Double?
+  /// Shown over the grid until closed, such as when a CSV had more rows than a sheet holds.
+  var openingNotice: String?
   /// Bumped when a file load or new document replaces the workbook. Not an edit.
   private(set) var externalWorkbookToken: UInt64 = 0
   private(set) var isDirty = false
   private(set) var isAutosaving = false
+  /// The write in flight is calculating every formula first (a big workbook after a sort, a moved
+  /// block or an Undo of a whole step), so its file keeps results. The toolbar shows a spinner.
+  private(set) var isCalculatingForSave = false
+  /// Set while the save a close or Quit asked for is made: it leaves stale results out rather
+  /// than calculating them, so quitting is not held up.
+  private var savingToClose = false
   /// When autosave last kept a version, and the file whose opened state is already kept.
   private var lastVersionKept: Date?
   private var keptOpenedVersionFor: URL?
@@ -195,8 +207,13 @@ final class SpreadsheetDocumentStore {
   /// another sheet is still absent, or cross-sheet formulas show `#REF!` and a
   /// tile thread can read column offsets for the wrong sheet.
   func load(from url: URL, finishesInBackground: Bool = true, copyNamed: String? = nil) throws {
-    _ = finishesInBackground
     guard confirmReplaceCurrentDocument() else { return }
+    cancelOpening()
+    // A big CSV shows its first rows while the rest is read (SpreadsheetDocumentStore+OpenCSV).
+    if finishesInBackground, copyNamed == nil, Self.opensProgressively(url) {
+      loadProgressively(from: url)
+      return
+    }
     let accessing = url.startAccessingSecurityScopedResource()
     defer {
       if accessing {
@@ -243,8 +260,13 @@ final class SpreadsheetDocumentStore {
     isLoadingRemainder = false
     dismissStartScreen()
     document = loaded
-    // A copy of an earlier version opens as a new workbook, as an imported file does.
-    let imported = Self.isImportedFile(url) || copyNamed != nil
+    // A copy of an earlier version opens as a new workbook, as an imported file does, and so
+    // does a CSV with more rows than a sheet holds, so a save can't drop the rest.
+    let imported = Self.isImportedFile(url) || copyNamed != nil || loaded.openedTruncated
+    openingNotice =
+      loaded.openedTruncated
+      ? "Only the first \((loaded.workbook.activeSheet.maxPopulatedRow + 1).formatted()) rows of \u{201C}\(url.lastPathComponent)\u{201D} opened, the most a sheet holds. It opened as a new workbook, so saving leaves the file as it is."
+      : nil
     fileURL = imported ? nil : url
     importedName = imported ? (copyNamed ?? url.deletingPathExtension().lastPathComponent) : nil
     externalWorkbookToken &+= 1
@@ -264,6 +286,150 @@ final class SpreadsheetDocumentStore {
     }
   }
 
+  // MARK: Opening a big CSV (see SpreadsheetDocumentStore+OpenCSV.swift)
+
+  struct OpeningState {
+    let id: UUID
+    let url: URL
+    let cancel: OpeningCancel
+    let loadingWindow: WorkbookLoadingWindow
+    let before: StateBeforeOpening
+    let accessingSecurityScope: Bool
+    var showedEarlyRows = false
+    var changeCount: UInt64 = 0
+    var savedChangeCount: UInt64 = 0
+    var wasDirty = false
+  }
+
+  /// True from the start of an open until the whole file is in, or the open is cancelled.
+  var isOpening: Bool { openingFraction != nil }
+
+  func beginOpening(_ state: OpeningState) {
+    var state = state
+    state.changeCount = changeCount
+    state.savedChangeCount = savedChangeCount
+    state.wasDirty = isDirty
+    opening = state
+    openingFraction = 0
+    openingNotice = nil
+    // Blocks edits and saves from now on: the window's workbook is about to be replaced.
+    isLoadingRemainder = true
+  }
+
+  func openingDidProgress(_ id: UUID, done: Int, total: Int) {
+    guard let state = opening, state.id == id else { return }
+    openingFraction = total > 0 ? min(1, Double(done) / Double(total)) : 1
+    state.loadingWindow.update(done: done, total: total)
+  }
+
+  /// The rows read so far, shown read-only. The first time, the progress window gives way to
+  /// the progress shown over the grid.
+  func openingShowsEarlyRows(_ id: UUID, _ workbook: Workbook, rows: Int) {
+    guard var state = opening, state.id == id, !state.cancel.isCancelled else { return }
+    _ = rows
+    if !state.showedEarlyRows {
+      state.showedEarlyRows = true
+      opening = state
+      state.loadingWindow.close()
+      dismissStartScreen()
+      importedName = nil
+      // The title and the grid's identity; saving still waits for the whole file.
+      fileURL = state.url
+    }
+    document = SpreadsheetDocument(workbook: workbook)
+    externalWorkbookToken &+= 1
+    markClean()
+  }
+
+  func openingFinished(
+    _ id: UUID, outcome: Result<CSVImportResult, Error>, workbook: Workbook?
+  ) {
+    guard let state = opening, state.id == id else { return }
+    opening = nil
+    openingFraction = nil
+    state.loadingWindow.close()
+    defer {
+      if state.accessingSecurityScope { state.url.stopAccessingSecurityScopedResource() }
+    }
+    let result: CSVImportResult
+    switch outcome {
+    case .failure(let error):
+      putBack(state)
+      let alert = NSAlert()
+      alert.messageText = "Couldn\u{2019}t Open \u{201C}\(state.url.lastPathComponent)\u{201D}"
+      alert.informativeText = error.localizedDescription
+      alert.alertStyle = .warning
+      alert.runModal()
+      return
+    case .success(let read):
+      result = read
+    }
+    guard let workbook, !result.cancelled else {
+      putBack(state)
+      return
+    }
+    isLoadingRemainder = false
+    dismissStartScreen()
+    document = SpreadsheetDocument(workbook: workbook)
+    let name = state.url.deletingPathExtension().lastPathComponent
+    if result.truncated {
+      // Only part of the file is here, so it opens as a new workbook: Save can never write
+      // fewer rows over the original.
+      isFollowingMove = true
+      fileURL = nil
+      isFollowingMove = false
+      importedName = name
+      openingNotice =
+        "Only the first \(result.rowsRead.formatted()) rows of \u{201C}\(state.url.lastPathComponent)\u{201D} opened, the most a sheet holds. It opened as a new workbook, so saving leaves the file as it is."
+    } else {
+      if fileURL != state.url {
+        fileURL = state.url
+      }
+      importedName = nil
+    }
+    externalWorkbookToken &+= 1
+    lastVersionKept = nil
+    keptOpenedVersionFor = nil
+    markClean()
+    isAutosaving = false
+    noteRecent(state.url)
+    onActiveSheetReady?(workbook)
+    checkForUncalculatedFormulas(in: workbook, from: state.url, imported: result.truncated)
+    let loadedURL = fileURL
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.fileURL == loadedURL else { return }
+      self.markClean()
+    }
+  }
+
+  /// Cancel in the progress window or over the grid: stops reading and puts the window back
+  /// as it was, with no alert.
+  func cancelOpening() {
+    guard let state = opening else { return }
+    state.cancel.cancel()
+    opening = nil
+    openingFraction = nil
+    state.loadingWindow.close()
+    if state.accessingSecurityScope { state.url.stopAccessingSecurityScopedResource() }
+    putBack(state)
+  }
+
+  private func putBack(_ state: OpeningState) {
+    isLoadingRemainder = false
+    guard state.showedEarlyRows else { return }
+    let before = state.before
+    document = before.document
+    fileURL = before.fileURL
+    importedName = before.importedName
+    showsStartScreen = before.showsStartScreen
+    startScreenReturnsToDocument = before.startScreenReturnsToDocument
+    externalWorkbookToken &+= 1
+    markClean()
+    changeCount = state.changeCount
+    savedChangeCount = state.savedChangeCount
+    isDirty = state.wasDirty
+  }
+
   /// The workbook in a file Spark Grid opens: a workbook, a CSV, a Numbers document or an
   /// OpenDocument spreadsheet. Off
   /// the main thread, as opening and Shortcuts read files.
@@ -274,18 +440,22 @@ final class SpreadsheetDocumentStore {
     if isODSFile(url) {
       return SpreadsheetDocument(workbook: try ODSImporter.importWorkbook(from: url))
     }
-    let data = try Data(contentsOf: url)
-    if opensAsWorkbook(data, url: url) {
-      return SpreadsheetDocument(workbook: try XLSXCodec.importWorkbook(from: data))
+    // The first four bytes say whether it is a zip, so a CSV is never read whole just to check.
+    let ext = url.pathExtension.lowercased()
+    if ext == "xlsx" || ext == "xlsm" || startsLikeZip(url) {
+      return SpreadsheetDocument(
+        workbook: try XLSXCodec.importWorkbook(from: Data(contentsOf: url)))
     }
     return try SpreadsheetDocument.load(from: url)
   }
 
-  nonisolated private static func opensAsWorkbook(_ data: Data, url: URL) -> Bool {
-    let ext = url.pathExtension.lowercased()
-    if ext == "xlsx" || ext == "xlsm" { return true }
-    return data.starts(with: [0x50, 0x4B, 0x03, 0x04])
-      || data.starts(with: [0x50, 0x4B, 0x05, 0x06])
+  /// The first four bytes, read without reading the whole file.
+  nonisolated static func startsLikeZip(_ url: URL) -> Bool {
+    guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+    defer { try? handle.close() }
+    let head = (try? handle.read(upToCount: 4)) ?? Data()
+    return head.starts(with: [0x50, 0x4B, 0x03, 0x04])
+      || head.starts(with: [0x50, 0x4B, 0x05, 0x06])
   }
 
   /// Copies the workbook and starts the write. The window returns before the export finishes.
@@ -309,13 +479,15 @@ final class SpreadsheetDocumentStore {
   }
 
   func autosaveIfNeeded() {
-    guard AppSettings.shared.autosaveEnabled, fileURL != nil, isDirty else { return }
+    guard AppSettings.shared.autosaveEnabled, fileURL != nil, isDirty, !isLoadingRemainder
+    else { return }
     performAutosave()
   }
 
   /// Quit and the last window. A save already in flight keeps the process until the file is written.
   func terminationReply() -> NSApplication.TerminateReply {
     guard attemptClose() else { return .terminateCancel }
+    cancelOpening()
     if saveInFlight || queuedSave != nil, !discardsPendingAutosave {
       waitingToTerminate = true
       return .terminateLater
@@ -327,6 +499,7 @@ final class SpreadsheetDocumentStore {
   /// Quit already deferred termination, so that close may proceed without waiting on this frame.
   func allowWindowToClose(_ window: NSWindow) -> Bool {
     guard attemptClose() else { return false }
+    cancelOpening()
     if waitingToTerminate { return true }
     if saveInFlight || queuedSave != nil, !discardsPendingAutosave {
       windowWaitingForSave = window
@@ -352,7 +525,9 @@ final class SpreadsheetDocumentStore {
     case nil:
       allowed = true
     case .save:
+      savingToClose = true
       allowed = saveInteractively()
+      savingToClose = false
     case .discard:
       isForceClosing = true
       allowed = true
@@ -610,6 +785,8 @@ final class SpreadsheetDocumentStore {
   }
 
   private func makeSaveSnapshot(to url: URL?) -> WorkbookSaveSnapshot? {
+    // Half a file is never written anywhere, over the original least of all.
+    if isLoadingRemainder { return nil }
     if let viewModel = activeViewModel {
       viewModel.syncAutoFilterToActiveSheet()
       document.workbook = viewModel.workbook
@@ -618,7 +795,10 @@ final class SpreadsheetDocumentStore {
     let destination = url ?? fileURL
     guard let destination else { return nil }
     let accessing = destination.startAccessingSecurityScopedResource()
-    let stamp = activeViewModel?.formulaEngine.formulaSaveStamp() ?? .empty
+    var stamp = activeViewModel?.formulaEngine.formulaSaveStamp() ?? .empty
+    // Results made stale by a sort or a moved block are calculated as the file is written, also
+    // above 40,000 formulas, except for the save a close or Quit asked for.
+    stamp.calculatesAboveLimit = !savingToClose
     return WorkbookSaveSnapshot(
       workbook: document.workbook,
       destination: destination,
@@ -665,6 +845,9 @@ final class SpreadsheetDocumentStore {
     if !reportErrors {
       isAutosaving = true
     }
+    isCalculatingForSave =
+      snapshot.formulaStamp.recalculateAllFormulas && snapshot.formulaStamp.calculatesAboveLimit
+      && (snapshot.xlsx || snapshot.ods)
     let destination = snapshot.destination
     let generation = snapshot.changeCount
     let workbookToken = snapshot.workbookToken
@@ -731,6 +914,7 @@ final class SpreadsheetDocumentStore {
       noteRecent(destination)
     }
     saveInFlight = false
+    isCalculatingForSave = false
     if !reportErrors {
       isAutosaving = false
     }
@@ -934,23 +1118,53 @@ final class SpreadsheetDocumentStore {
   }
 }
 
-/// Shown on the main thread while `SpreadsheetDocument.load` runs off it.
-private final class WorkbookLoadingWindow {
+/// Shown on the main thread while a file is read off it. A big CSV's window has a progress bar,
+/// how many megabytes are read and Cancel; others just spin.
+final class WorkbookLoadingWindow {
   private var window: NSWindow?
+  private var bar: NSProgressIndicator?
+  private var detail: NSTextField?
+  private let onCancel: (() -> Void)?
 
-  init(filename: String) {
-    let content = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 64))
-    let spinner = NSProgressIndicator(frame: NSRect(x: 18, y: 22, width: 20, height: 20))
-    spinner.style = .spinning
-    spinner.controlSize = .small
-    spinner.startAnimation(nil)
-    let label = NSTextField(labelWithString: "Opening \(filename)…")
-    label.frame = NSRect(x: 48, y: 22, width: 312, height: 20)
+  init(filename: String, onCancel: (() -> Void)? = nil) {
+    self.onCancel = onCancel
+    let tall = onCancel != nil
+    let content = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: tall ? 112 : 64))
+    let label = NSTextField(labelWithString: "Opening \(filename)\u{2026}")
     label.lineBreakMode = .byTruncatingMiddle
     label.font = SparkBrandFonts.body(size: 13, weight: 500)
     label.textColor = SparkTheme.label
-    content.addSubview(spinner)
     content.addSubview(label)
+    if tall {
+      label.frame = NSRect(x: 18, y: 78, width: 344, height: 20)
+      let bar = NSProgressIndicator(frame: NSRect(x: 18, y: 54, width: 344, height: 16))
+      bar.style = .bar
+      bar.isIndeterminate = false
+      bar.minValue = 0
+      bar.maxValue = 1
+      content.addSubview(bar)
+      self.bar = bar
+      let detail = NSTextField(labelWithString: "")
+      detail.frame = NSRect(x: 18, y: 18, width: 250, height: 18)
+      detail.font = SparkBrandFonts.body(size: 11, weight: 400)
+      detail.textColor = .secondaryLabelColor
+      content.addSubview(detail)
+      self.detail = detail
+      let cancel = NSButton(title: "Cancel", target: nil, action: nil)
+      cancel.frame = NSRect(x: 274, y: 12, width: 92, height: 28)
+      cancel.bezelStyle = .rounded
+      cancel.keyEquivalent = "\u{1b}"
+      cancel.target = self
+      cancel.action = #selector(cancelPressed)
+      content.addSubview(cancel)
+    } else {
+      let spinner = NSProgressIndicator(frame: NSRect(x: 18, y: 22, width: 20, height: 20))
+      spinner.style = .spinning
+      spinner.controlSize = .small
+      spinner.startAnimation(nil)
+      content.addSubview(spinner)
+      label.frame = NSRect(x: 48, y: 22, width: 312, height: 20)
+    }
 
     let panel = NSWindow(
       contentRect: content.frame,
@@ -967,6 +1181,25 @@ private final class WorkbookLoadingWindow {
     panel.orderFrontRegardless()
     panel.displayIfNeeded()
     window = panel
+  }
+
+  /// "12.5 of 1,024 MB" under the bar.
+  func update(done: Int, total: Int) {
+    guard total > 0 else { return }
+    bar?.doubleValue = min(1, Double(done) / Double(total))
+    detail?.stringValue = Self.megabytes(done: done, total: total)
+  }
+
+  static func megabytes(done: Int, total: Int) -> String {
+    let megabyte = 1_048_576.0
+    let style = FloatingPointFormatStyle<Double>.number.precision(
+      .fractionLength(total >= 100 * 1_048_576 ? 0 : 1))
+    return
+      "\((Double(done) / megabyte).formatted(style)) of \((Double(total) / megabyte).formatted(style)) MB"
+  }
+
+  @objc private func cancelPressed() {
+    onCancel?()
   }
 
   func close() {

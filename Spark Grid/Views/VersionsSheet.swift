@@ -9,6 +9,18 @@ struct VersionsSheet: View {
   let store: SpreadsheetDocumentStore
   let onDismiss: () -> Void
 
+  /// Shows the versions over the workbook's window: File › Browse Versions and the history button
+  /// beside autosave in the toolbar.
+  @MainActor
+  static func present(for store: SpreadsheetDocumentStore) {
+    guard store.fileURL != nil else { return }
+    SparkDialogPresenter.present(
+      title: "Versions", width: 420, in: WorkbookWindows.shared.window(of: store)
+    ) { close in
+      VersionsSheet(store: store, onDismiss: close)
+    }
+  }
+
   @State private var versions: [NSFileVersion] = []
   @State private var selection: Int?
   @State private var failure: String?
@@ -25,7 +37,8 @@ struct VersionsSheet: View {
       onCancel: onDismiss,
       onPrimary: restore,
       leading: {
-        Button("Open a Copy", action: openCopy).disabled(selection == nil)
+        Button("Preview", action: preview).disabled(selection == nil)
+          .help("Open this version in a new window, with what changed since shaded")
       },
       content: {
         if versions.isEmpty {
@@ -48,10 +61,13 @@ struct VersionsSheet: View {
             }
             .frame(maxHeight: 260)
           }
-          Text("Restore replaces the workbook with the version you pick. Edit › Undo puts it back.")
-            .font(.system(size: 11))
-            .foregroundStyle(SparkStyle.secondaryLabel)
-            .fixedSize(horizontal: false, vertical: true)
+          Text(
+            "Preview opens the version in a new window with what changed since shaded. Restore "
+              + "replaces the workbook with it; Edit › Undo puts it back."
+          )
+          .font(.system(size: 11))
+          .foregroundStyle(SparkStyle.secondaryLabel)
+          .fixedSize(horizontal: false, vertical: true)
         }
         if let failure {
           Text(failure).font(.system(size: 11)).foregroundStyle(.red)
@@ -100,18 +116,26 @@ struct VersionsSheet: View {
     }
   }
 
-  private func openCopy() {
+  /// Opens the version as a copy in a new window, with the cells that differ from the workbook
+  /// as it is now shaded (Sam, Dec 4, as Google Sheets shows versions).
+  private func preview() {
     guard let selection, selection < versions.count else { return }
     let version = versions[selection]
+    let title = WorkbookVersions.title(of: version)
     let base = store.fileURL?.deletingPathExtension().lastPathComponent ?? "Workbook"
-    let name = "\(base) (\(WorkbookVersions.title(of: version)))"
+    let name = "\(base) (\(title))"
     // The version can be read only while the workbook's own file is open to the app, so a
     // temporary copy is what the new window opens.
-    guard let copy = WorkbookVersions.temporaryCopy(of: version, from: store.fileURL) else {
+    guard let copy = WorkbookVersions.temporaryCopy(of: version, from: store.fileURL),
+      let earlier = try? SpreadsheetDocumentStore.readDocument(at: copy).workbook
+    else {
       failure = "Couldn't read that version."
       return
     }
-    WorkbookWindows.shared.newWindow(.copy(copy, name))
+    let now = store.activeViewModel?.workbook ?? store.document.workbook
+    let changes = WorkbookComparison.compare(earlier: earlier, later: now)
+    let preview = VersionPreview(title: title, source: store, versionURL: copy, sheets: changes)
+    WorkbookWindows.shared.newWindow(.versionPreview(copy, name, preview))
     onDismiss()
   }
 

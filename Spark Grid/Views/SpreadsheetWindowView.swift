@@ -160,6 +160,9 @@ struct SpreadsheetWindowView: View {
                 // The banner reads the workbook itself, so an edit redraws only the banner.
                 RemovedExtrasBanner(viewModel: viewModel)
               }
+              .overlay(alignment: .topTrailing) {
+                OpeningProgressBanner(store: store)
+              }
             if hasCharts {
               Rectangle()
                 .fill(SpreadsheetChrome.chromeDividerColor)
@@ -187,6 +190,7 @@ struct SpreadsheetWindowView: View {
         }
         .frame(maxWidth: .infinity)
         .background(SparkStyle.chrome)
+        .disabled(store.isLoadingRemainder)
       }
     }
     .onChange(of: viewModel.activeSheet.charts.count) { oldCount, newCount in
@@ -224,7 +228,8 @@ struct SpreadsheetWindowView: View {
         EditImportedChartSheet(viewModel: viewModel, chartID: id)
       }
     }
-    .focusedValue(\.spreadsheetViewModel, viewModel)
+    // No menu command reaches a workbook that is still being read.
+    .focusedValue(\.spreadsheetViewModel, store.isLoadingRemainder ? nil : viewModel)
     .onAppear {
       // A file's own charts are listed but don't open the panel over the sheet.
       if viewModel.activeSheet.charts.isEmpty { isChartsPanelCollapsed = true }
@@ -344,21 +349,74 @@ private struct RemovedExtrasBanner: View {
   }
 }
 
+/// While a big CSV is read: "Loading 34%" with Cancel over the grid's corner. Afterwards, a note
+/// such as only the first rows having opened, until it is closed.
+private struct OpeningProgressBanner: View {
+  var store: SpreadsheetDocumentStore
+
+  var body: some View {
+    if let fraction = store.openingFraction {
+      HStack(spacing: 10) {
+        ProgressView(value: fraction)
+          .progressViewStyle(.linear)
+          .frame(width: 120)
+        Text("Loading \(Int((fraction * 100).rounded(.down)))%")
+          .font(.callout.monospacedDigit())
+        Button("Cancel") { store.cancelOpening() }
+          .controlSize(.small)
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+      .shadow(radius: 6, y: 2)
+      .padding(12)
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Loading \(Int((fraction * 100).rounded(.down))) percent")
+    } else if let notice = store.openingNotice {
+      HStack(alignment: .top, spacing: 8) {
+        Image(systemName: "info.circle")
+          .foregroundStyle(.secondary)
+        Text(notice)
+          .font(.callout)
+          .fixedSize(horizontal: false, vertical: true)
+        Button {
+          store.openingNotice = nil
+        } label: {
+          Image(systemName: "xmark")
+        }
+        .buttonStyle(.borderless)
+        .help("Close")
+      }
+      .padding(.horizontal, 14)
+      .padding(.vertical, 9)
+      .frame(maxWidth: 460)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+      .shadow(radius: 6, y: 2)
+      .padding(12)
+      .accessibilityElement(children: .combine)
+    }
+  }
+}
+
 /// Says why protection refused a change, over the bottom of the grid, and goes away by itself.
 /// It takes no focus, so typing and the sheet you are on stay as they were.
 private struct ProtectionNoticeBanner: View {
   var viewModel: SpreadsheetViewModel
 
   var body: some View {
-    if let notice = viewModel.protectionNotice {
+    // Flash Fill's note uses the same place (1.9).
+    if let notice = viewModel.protectionNotice ?? viewModel.flashFillNotice {
       HStack(spacing: 8) {
-        Image(systemName: "lock.fill")
+        Image(systemName: viewModel.protectionNotice != nil ? "lock.fill" : "wand.and.stars")
           .foregroundStyle(.secondary)
         Text(notice)
           .font(.callout)
           .fixedSize(horizontal: false, vertical: true)
         Button {
           viewModel.protectionNotice = nil
+          viewModel.flashFillNotice = nil
         } label: {
           Image(systemName: "xmark")
         }
@@ -377,6 +435,7 @@ private struct ProtectionNoticeBanner: View {
       .task(id: notice) {
         try? await Task.sleep(for: .seconds(4))
         if viewModel.protectionNotice == notice { viewModel.protectionNotice = nil }
+        if viewModel.flashFillNotice == notice { viewModel.flashFillNotice = nil }
       }
     }
   }

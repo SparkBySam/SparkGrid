@@ -26,7 +26,7 @@ public nonisolated enum CSVCodec {
   }
 
   /// Detect simple typed literals so display matches what the formula bar shows (e.g. `12.5%`).
-  private static func inferredFormat(for value: String) -> CellFormat? {
+  static func inferredFormat(for value: String) -> CellFormat? {
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.hasSuffix("%"),
       Double(
@@ -100,13 +100,13 @@ public nonisolated enum CSVCodec {
   }
 
   /// Excel and many exports use CRLF; Swift can treat `\r\n` as one Character that is not `==` to `\r` or `\n`.
-  private static func normalizeLineEndings(_ text: String) -> String {
+  static func normalizeLineEndings(_ text: String) -> String {
     text
       .replacingOccurrences(of: "\r\n", with: "\n")
       .replacingOccurrences(of: "\r", with: "\n")
   }
 
-  private static func detectDelimiter(in text: String) -> Character {
+  static func detectDelimiter(in text: String) -> Character {
     let sample = text.prefix(8_192)
     let firstLine =
       sample.split(whereSeparator: \.isNewline).first.map(String.init) ?? String(sample)

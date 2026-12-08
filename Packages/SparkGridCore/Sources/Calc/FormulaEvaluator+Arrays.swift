@@ -90,6 +90,10 @@ extension FormulaEvaluator {
       if plain == "ROW" || plain == "COLUMN", case .range = args.first { return true }
       // `=B1:INDEX(B:B,5)` spills like a range.
       if plain == FormulaExpr.rangeOperatorFunction { return true }
+      // ISFORMULA of a range gives an answer for each cell; CELL("width") the width and whether
+      // it is the default (1.9).
+      if plain == "ISFORMULA", let first = args.first, case .range = first { return true }
+      if plain == "CELL", isCellWidth(args) { return true }
       if let slots = criteriaSlots(plain, count: args.count) {
         return slots.contains { spills(args[$0]) }
       }
@@ -317,6 +321,11 @@ extension FormulaEvaluator {
           return ArrayResult(.error(plain == FormulaExpr.intersectionFunction ? .null : .ref))
         }
         return evaluateArray(target)
+      case "ISFORMULA":
+        if let answers = isFormulaArray(args) { return answers }
+        return ArrayResult(evaluate(expr))
+      case "CELL" where Self.isCellWidth(args):
+        return cellWidthArray(args)
       case "ROW", "COLUMN":
         // ROW(B1:B8) in an array formula is 1 to 8, as in other apps: SUM(IF(MOD(ROW(B1:B8),
         // 2)=0,B1:B8)) adds every other row.

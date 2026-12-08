@@ -269,23 +269,24 @@ extension FormulaEvaluator {
       guard let s = startValue.asNumber else { return .error(.value) }
       start = Int(s.rounded(.down))
     }
-    let needle = Array(needleValue.asString)
-    let haystack = Array(haystackValue.asString)
+    // Positions in UTF-16 units, as Excel gives them and MID takes them.
+    let needle = Array(needleValue.asString.utf16)
+    let haystack = Array(haystackValue.asString.utf16)
     guard start >= 1, start <= haystack.count + 1 else { return .error(.value) }
     if needle.isEmpty { return .number(Double(start)) }
     if caseSensitive {
       guard needle.count <= haystack.count else { return .error(.value) }
       var index = start - 1
       while index + needle.count <= haystack.count {
-        if Array(haystack[index..<(index + needle.count)]) == needle {
+        if haystack[index..<(index + needle.count)].elementsEqual(needle) {
           return .number(Double(index + 1))
         }
         index += 1
       }
       return .error(.value)
     }
-    let pattern = String(needle)
-    let suffix = String(haystack[(start - 1)...])
+    let pattern = Self.excelText(needle)
+    let suffix = Self.excelText(haystack[(start - 1)...])
     let escaped = NSRegularExpression.escapedPattern(for: pattern)
       .replacingOccurrences(of: "\\?", with: ".")
       .replacingOccurrences(of: "\\*", with: ".*?")
@@ -293,10 +294,10 @@ extension FormulaEvaluator {
       let regex = try? NSRegularExpression(
         pattern: escaped, options: [.caseInsensitive, .dotMatchesLineSeparators]),
       let match = regex.firstMatch(
-        in: suffix, range: NSRange(suffix.startIndex..., in: suffix)),
-      let range = Range(match.range, in: suffix)
+        in: suffix, range: NSRange(suffix.startIndex..., in: suffix))
     else { return .error(.value) }
-    return .number(Double(start + suffix.distance(from: suffix.startIndex, to: range.lowerBound)))
+    // NSRange counts UTF-16 units.
+    return .number(Double(start + match.range.location))
   }
 
   /// WEEKDAY with return types 1 (Sunday = 1), 2 (Monday = 1) and 3 (Monday = 0).

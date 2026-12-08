@@ -80,12 +80,17 @@ public nonisolated enum CrossSheetBackground {
         )
       )
     }
+    var formulaNames: [String: String] = [:]
+    for named in workbook.namedRanges.values where !named.resolvesToRange {
+      if let text = named.refersTo { formulaNames[named.name.uppercased()] = text }
+    }
     return WorkbookGraphInput(
       sheets: sheets,
       names: names,
       sheetIDsByName: sheetIDsByName,
       fallbackMaxRow: max(0, Workbook.defaultRowCount - 1),
-      fallbackMaxCol: max(0, Workbook.defaultColumnCount - 1)
+      fallbackMaxCol: max(0, Workbook.defaultColumnCount - 1),
+      formulaNames: formulaNames
     )
   }
 
@@ -431,6 +436,11 @@ private nonisolated final class EvaluationContext {
       })?.isRowFiltered(row) ?? false
     }
     evaluator.sheetNames = { [self] in self.workbook.sheets.map(\.name) }
+    evaluator.cellFacts = { [self] sheet, address in
+      self.workbook.sheets.first(where: {
+        $0.name.caseInsensitiveCompare(sheet) == .orderedSame
+      }).map { CellFacts.read(from: $0, at: address) }
+    }
     evaluator.sheetExtent = { [self] sheetName in
       self.extent(for: sheetName)
     }

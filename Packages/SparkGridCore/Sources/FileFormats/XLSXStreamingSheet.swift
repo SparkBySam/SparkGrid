@@ -99,6 +99,19 @@ public nonisolated enum StreamingWorksheet {
     public let formats: [CellFormat?]
     public var index: Int = 0
     var styleKeepsFormat: [Bool] = []
+    /// One shared format object per style, made the first time a cell uses the style, so every
+    /// cell with that style holds the same one. Made here rather than looked up in the shared
+    /// table, so sheets read side by side don't wait on its lock.
+    var sharedFormats: [SharedCellFormat?] = []
+
+    mutating func sharedFormat(_ style: Int) -> SharedCellFormat? {
+      guard sharedFormats.indices.contains(style) else { return nil }
+      if let made = sharedFormats[style] { return made }
+      guard let format = formats[style] else { return nil }
+      let made = SharedCellFormat(format)
+      sharedFormats[style] = made
+      return made
+    }
     /// Worksheet elements the app keeps for the next save, by local name, as written.
     var keptElements: [(name: StaticString, xml: String)] = []
     /// Array formulas and the cells their results fill, as `<f t="array" ref="…">` gives them.
@@ -138,6 +151,7 @@ public nonisolated enum StreamingWorksheet {
         }
       }
       self.styleKeepsFormat = styleKeepsFormat
+      sharedFormats = [SharedCellFormat?](repeating: nil, count: formats.count)
 
       while index < count {
         let before = index
@@ -275,12 +289,11 @@ public nonisolated enum StreamingWorksheet {
       while cursor < count, isXMLSpace(bytes[cursor]) { cursor += 1 }
       guard cursor + 1 < count, bytes[cursor] == 47, bytes[cursor + 1] == 62 else { return false }
       if styleKeepsFormat.indices.contains(style), styleKeepsFormat[style],
-        formats.indices.contains(style),
-        let format = formats[style],
+        let format = sharedFormat(style),
         let address = parseCellRef(refStart, refEnd)
       {
         var cell = Cell()
-        cell.format = format
+        cell.sharedFormat = format
         cells[address] = cell
       }
       index = cursor + 2
@@ -427,7 +440,7 @@ public nonisolated enum StreamingWorksheet {
       }
       let styleIndex = attributeRange(open, "s").flatMap { parseInt($0.0, $0.1) }
       let cellType = attribute(open, "t")
-      let format = styleIndex.flatMap { formats.indices.contains($0) ? formats[$0] : nil }
+      let format = styleIndex.flatMap { sharedFormat($0) }
       let isShared = formulaType == "shared" && formulaSI != nil
       var formulaRaw: String?
       var isFollower = false
@@ -450,7 +463,7 @@ public nonisolated enum StreamingWorksheet {
         }
       }
       var cell = Cell()
-      cell.format = format
+      cell.sharedFormat = format
       if let formulaRaw {
         cell.raw = formulaRaw
         if formulaType == "array" { arrayFormulas.insert(address) }
@@ -569,7 +582,7 @@ public nonisolated enum StreamingWorksheet {
       }
 
       guard let address else { return }
-      let format = styleIndex.flatMap { formats.indices.contains($0) ? formats[$0] : nil }
+      let format = styleIndex.flatMap { sharedFormat($0) }
       let isShared = formulaType == "shared" && formulaSI != nil
       var formulaRaw: String?
       var isFollower = false
@@ -594,7 +607,7 @@ public nonisolated enum StreamingWorksheet {
       }
 
       var cell = Cell()
-      cell.format = format
+      cell.sharedFormat = format
       if let formulaRaw {
         cell.raw = formulaRaw
         if formulaType == "array" { arrayFormulas.insert(address) }

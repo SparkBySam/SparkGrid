@@ -2,10 +2,12 @@
 # Builds the SparkGridCore package for iPad, so a Mac-only change can't break the iPad
 # version without anyone noticing (Nov 21), and runs the engine tests on an iPad simulator
 # when one is installed (EngineTests scheme, Nov 23). Exit 10 when this Mac has no iOS SDK.
+# The simulator test build compiles the same package for iPad, so the separate device build
+# runs only when no iPad simulator is installed (Dec 4).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-dd="/tmp/spark-grid-ci-ios"
+dd="$(mktemp -d "${SPARK_GRID_CI_TMP:-/tmp}/spark-grid-ci-ios.XXXXXX")"
 
 cleanup() {
   rm -rf "$dd"
@@ -18,17 +20,17 @@ if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
 fi
 
 cd "$root/Packages/SparkGridCore"
-xcodebuild \
-  -scheme SparkGridCore \
-  -destination 'generic/platform=iOS' \
-  -derivedDataPath "$dd" \
-  -quiet \
-  build
 
 # The first available iPad simulator; none means build only.
 ipad="$(xcrun simctl list devices available 2>/dev/null |
   sed -n 's/^ *iPad[^(]*(.*) (\([0-9A-F-]\{36\}\)) (.*$/\1/p' | head -1)"
 if [[ -z "$ipad" ]]; then
+  xcodebuild \
+    -scheme SparkGridCore \
+    -destination 'generic/platform=iOS' \
+    -derivedDataPath "$dd" \
+    -quiet \
+    build
   echo "No iPad simulator; built for iPad without running the tests."
   exit 0
 fi

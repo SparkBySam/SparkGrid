@@ -169,6 +169,10 @@ typealias Cell = SparkGridCore.Cell
       results.append(MainActor.assumeIsolated { conditionalFormatPaste() })
       results.append(editorSpellChecking())
       results.append(contentsOf: MainActor.assumeIsolated { nov21Checks() })
+      results.append(contentsOf: MainActor.assumeIsolated { bigCSVChecks() })
+      results.append(contentsOf: MainActor.assumeIsolated { v19Checks() })
+      results.append(contentsOf: MainActor.assumeIsolated { dec3Checks() })
+      results.append(contentsOf: MainActor.assumeIsolated { dec4Checks() })
       return results
     }
 
@@ -5482,14 +5486,19 @@ typealias Cell = SparkGridCore.Cell
         at point: NSPoint,
         perpendicular: CGPoint,
         fromTop: Bool,
-        wantsRed: Bool = true
+        wantsRed: Bool = true,
+        surface: ((NSColor) -> Bool)? = nil
       ) -> CGFloat? {
         let fillPoint = NSPoint(
           x: point.x + perpendicular.x * 8,
           y: point.y + perpendicular.y * 8
         )
         let fill = snap.color(at: fillPoint, fromTop: fromTop)
-        guard isRed(fill) == wantsRed else { return nil }
+        if let surface {
+          guard surface(fill) else { return nil }
+        } else {
+          guard isRed(fill) == wantsRed else { return nil }
+        }
         var strongest: CGFloat = 0
         for step in stride(from: CGFloat(-1), through: CGFloat(1), by: CGFloat(0.5)) {
           let sample = snap.color(
@@ -5578,15 +5587,29 @@ typealias Cell = SparkGridCore.Cell
           sheet: block,
           prepare: { grid in
             grid.viewModel?.select(CellAddress(row: 2, col: 2))
-          }), let selectedTop = orientation(of: selectedSnap, redAt: fillProbe)
+          })
       else {
         return fail("selected merge snapshot failed")
       }
+      // The selection wash tints the red fill: 12% in light mode, but 40% of the system accent
+      // in dark mode, which is no longer "red" by `isRed`. Score the lines against the washed
+      // fill itself, read at the middle of the merge with the unselected snapshot's orientation.
+      let selectedTop = fromTop
+      let washedFill = selectedSnap.color(at: fillProbe, fromTop: selectedTop)
+      guard let washedRGB = washedFill.usingColorSpace(.deviceRGB),
+        washedRGB.redComponent > washedRGB.greenComponent + 0.2,
+        washedRGB.redComponent > washedRGB.blueComponent + 0.2
+      else {
+        return fail("selected merge fill was not a washed red: \(washedFill)")
+      }
+      let isWashedFill: (NSColor) -> Bool = { channelDelta($0, washedFill) < 0.06 }
       guard
         let selectedInteriorV = lineStrength(
-          selectedSnap, at: interiorVertical, perpendicular: vertical, fromTop: selectedTop),
+          selectedSnap, at: interiorVertical, perpendicular: vertical, fromTop: selectedTop,
+          surface: isWashedFill),
         let selectedInteriorH = lineStrength(
-          selectedSnap, at: interiorHorizontal, perpendicular: horizontal, fromTop: selectedTop)
+          selectedSnap, at: interiorHorizontal, perpendicular: horizontal, fromTop: selectedTop,
+          surface: isWashedFill)
       else {
         return fail("selection changed the merged fill")
       }
@@ -9669,7 +9692,7 @@ typealias Cell = SparkGridCore.Cell
     }
 
     @MainActor
-    private static func dirtyStore() -> SpreadsheetDocumentStore {
+    static func dirtyStore() -> SpreadsheetDocumentStore {
       let store = SpreadsheetDocumentStore()
       var sheet = store.document.workbook.activeSheet
       sheet.setCell(Cell(raw: "1"), at: .origin)
@@ -9679,7 +9702,7 @@ typealias Cell = SparkGridCore.Cell
       return store
     }
 
-    private static func drainMainQueue() {
+    static func drainMainQueue() {
       var fired = false
       DispatchQueue.main.async { fired = true }
       let deadline = Date().addingTimeInterval(1)
@@ -10232,7 +10255,7 @@ typealias Cell = SparkGridCore.Cell
       override var canBecomeMain: Bool { true }
     }
 
-    private final class SpellFieldEditorHost: NSObject, NSWindowDelegate {
+    final class SpellFieldEditorHost: NSObject, NSWindowDelegate {
       let fieldEditor: CellFieldEditor = {
         let editor = CellFieldEditor()
         editor.isFieldEditor = true

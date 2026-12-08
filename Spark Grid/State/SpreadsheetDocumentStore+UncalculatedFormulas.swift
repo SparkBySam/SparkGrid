@@ -17,17 +17,21 @@ extension SpreadsheetDocumentStore {
   func checkForUncalculatedFormulas(in workbook: Workbook, from url: URL, imported: Bool) {
     guard AppSettings.shared.warnsAboutUncalculatedFormulas, !Self.isAutomatedRun else { return }
     let token = externalWorkbookToken
-    Task.detached(priority: .utility) { [weak self] in
+    // A dispatch queue, not Task.detached: with the app's main-actor default the detached task
+    // ran on the main thread, and parsing every cell of a 1 GB CSV blocked it for 0.7 s (Dec 1).
+    DispatchQueue.global(qos: .utility).async { [weak self] in
       let uses = UnknownFunctions.uses(in: workbook)
       guard !uses.isEmpty else { return }
-      await MainActor.run { [weak self] in
-        guard let self, self.externalWorkbookToken == token else { return }
-        self.presentUncalculatedFormulas(uses, from: url, imported: imported)
+      DispatchQueue.main.async { [weak self] in
+        MainActor.assumeIsolated {
+          guard let self, self.externalWorkbookToken == token else { return }
+          self.presentUncalculatedFormulas(uses, from: url, imported: imported)
+        }
       }
     }
   }
 
-  private func presentUncalculatedFormulas(
+  func presentUncalculatedFormulas(
     _ uses: [UnknownFunctions.Use], from url: URL, imported: Bool
   ) {
     guard let window = WorkbookWindows.shared.window(of: self) else { return }
@@ -73,7 +77,7 @@ extension SpreadsheetDocumentStore {
 
   /// Copies the file as it is on disk, before any change here is saved, to a place the person
   /// picks.
-  private func saveCopyOfOriginal(_ url: URL, in window: NSWindow) {
+  func saveCopyOfOriginal(_ url: URL, in window: NSWindow) {
     let panel = NSSavePanel()
     let ext = url.pathExtension
     panel.nameFieldStringValue =

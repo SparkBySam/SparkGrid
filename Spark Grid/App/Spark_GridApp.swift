@@ -18,6 +18,7 @@ struct Spark_GridApp: App {
     if ProcessInfo.processInfo.environment["SPARK_GRID_BENCHMARK"] == "1" {
       PerformanceBenchmark.run()
     }
+    StallProbe.startIfRequested()
     #if DEBUG
       if ProcessInfo.processInfo.environment["SPARK_GRID_BUG_BASH"] == "1" {
         _ = BugBashRunner.runIfRequested()

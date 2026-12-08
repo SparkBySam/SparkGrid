@@ -166,6 +166,7 @@ public nonisolated struct FormulaParser {
       return [
         "INDIRECT", "OFFSET", "INDEX", FormulaExpr.rangeOperatorFunction,
         FormulaExpr.intersectionFunction, FormulaExpr.anchorArrayFunction,
+        FormulaExpr.unionFunction,
       ].contains { upper == $0 || upper.hasSuffix("." + $0) }
     default: return false
     }
@@ -256,6 +257,20 @@ public nonisolated struct FormulaParser {
     case .lParen:
       try advance()
       let expr = try parseExpression()
+      // `(B1:B3,B5:B6)`: the union of references, read by SUM((B1:B3,B5:B6)) and the like.
+      if current == .comma {
+        var items = [expr]
+        while current == .comma {
+          try advance()
+          items.append(try parseExpression())
+        }
+        try expect(.rParen, named: ")")
+        // Only references join into a union, as in other apps; `(1,2)` stays a mistake.
+        guard items.allSatisfy(Self.isReferenceLike) else {
+          throw FormulaParseError.expectedToken("references in a union")
+        }
+        return .call(FormulaExpr.unionFunction, items)
+      }
       try expect(.rParen, named: ")")
       return expr
     case .lBrace:
@@ -336,6 +351,14 @@ public nonisolated struct FormulaParser {
 
 public nonisolated enum FormulaSyntax {
   public static func isFormula(_ raw: String) -> Bool {
-    raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("=")
+    // Most text starts with an ASCII character that is neither "=" nor a space: then nothing is
+    // trimmed from the front and the answer is no. Asking that first spares the trim, which
+    // dominated scans of every cell on a sheet of ten million cells (Dec 1).
+    if let first = raw.utf8.first, first < 0x80, first != 0x3D, first != 0x20,
+      !(0x09...0x0D).contains(first)
+    {
+      return false
+    }
+    return raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("=")
   }
 }

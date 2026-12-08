@@ -473,6 +473,8 @@ public nonisolated enum FormulaRewriter {
         return A1Reference.format(ref) + "#"
       }
       let joined = args.map(serialize).joined(separator: ",")
+      // A union is written as typed: references in brackets with commas between.
+      if name == FormulaExpr.unionFunction { return "(\(joined))" }
       return "\(name)(\(joined))"
     }
   }

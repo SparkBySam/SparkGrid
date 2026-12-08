@@ -548,10 +548,11 @@ extension FormulaEvaluator {
     let from = Int(start.rounded(.towardZero))
     let length = Int(count.rounded(.towardZero))
     guard from >= 1, length >= 0 else { return .error(.value) }
-    let old = Array(values[0].asString)
+    let old = Array(values[0].asString.utf16)
     let begin = min(from - 1, old.count)
-    let end = min(begin + length, old.count)
-    return .string(String(old[..<begin]) + values[3].asString + String(old[end...]))
+    let end = begin + min(old.count - begin, length)
+    return .string(
+      Self.excelText(old[..<begin]) + values[3].asString + Self.excelText(old[end...]))
   }
 
   /// A number rounded to `decimals` places, half away from zero, with commas, as text.

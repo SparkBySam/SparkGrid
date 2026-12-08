@@ -83,6 +83,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
   case underline
   case autoSum
   case clearFormats
+  case flashFill
   case newWorkbook
   case newFromTemplate
   case open
@@ -124,7 +125,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
     switch self {
     case .newWorkbook, .newFromTemplate, .open, .save, .saveAs, .print: return .file
     case .copy, .cut, .paste, .undo, .redo, .fillDown, .fillRight, .selectAll: return .edit
-    case .editCell, .openDropdown, .goTo: return .cells
+    case .editCell, .openDropdown, .goTo, .flashFill: return .cells
     case .find, .findAndReplace, .findNext, .findPrevious: return .find
     case .copyFormulas, .pasteFormulas, .pasteValues, .convertToValues, .autoSum, .formulaHelp:
       return .formulas
@@ -144,6 +145,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
     case .convertToValues: return "Replaces the selected formulas with their results"
     case .autoSum: return "Adds the numbers above or to the left"
     case .clearFormats: return "Takes fonts, colors, borders and number formats off the selection"
+    case .flashFill: return "Fills the column from the pattern of results typed beside the data"
     case .goTo: return "Puts the cursor in the name box: type a cell, range or name"
     case .editCell: return "Edits the selected cell with the cursor at the end"
     case .openDropdown: return "Opens a cell's dropdown list"
@@ -173,6 +175,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
     case .underline: return "Underline"
     case .autoSum: return "AutoSum"
     case .clearFormats: return "Clear Formats"
+    case .flashFill: return "Flash Fill"
     case .newWorkbook: return "New Spreadsheet"
     case .newFromTemplate: return "New from Template"
     case .open: return "Open"
@@ -534,6 +537,8 @@ final class AppSettings {
       key: "t", modifiers: NSEvent.ModifierFlags.command.union(.shift).rawValue),
     // ⌘\ as in other spreadsheet apps.
     .clearFormats: StoredShortcut(key: "\\", modifiers: NSEvent.ModifierFlags.command.rawValue),
+    // ⌘E, as in other spreadsheet apps.
+    .flashFill: StoredShortcut(key: "e", modifiers: NSEvent.ModifierFlags.command.rawValue),
     .newWorkbook: StoredShortcut(key: "n", modifiers: NSEvent.ModifierFlags.command.rawValue),
     .newFromTemplate: StoredShortcut(
       key: "n", modifiers: NSEvent.ModifierFlags.command.union(.shift).rawValue),

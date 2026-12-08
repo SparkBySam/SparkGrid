@@ -17,6 +17,8 @@ final class WorkbookWindows {
     case open(URL)
     /// An earlier version, opened as a new workbook with this name.
     case copy(URL, String)
+    /// An earlier version opened as a copy, with what changed since shaded.
+    case versionPreview(URL, String, VersionPreview)
   }
 
   private var stores: [UUID: SpreadsheetDocumentStore] = [:]
@@ -45,6 +47,12 @@ final class WorkbookWindows {
     case .copy(let url, let name)?:
       store.showsStartScreen = false
       DispatchQueue.main.async { Self.load(url, into: store, copyNamed: name) }
+    case .versionPreview(let url, let name, let preview)?:
+      store.showsStartScreen = false
+      DispatchQueue.main.async {
+        Self.load(url, into: store, copyNamed: name)
+        store.attachedViewModel().showVersionPreview(preview)
+      }
     case .startScreen?:
       store.showsStartScreen = true
     case .blank?:
@@ -112,7 +120,7 @@ final class WorkbookWindows {
 
   /// A store with nothing in it yet: no file, no changes, an empty workbook.
   private static func isUnused(_ store: SpreadsheetDocumentStore) -> Bool {
-    store.fileURL == nil && store.importedName == nil && !store.isDirty
+    store.fileURL == nil && store.importedName == nil && !store.isDirty && !store.isOpening
       && store.document.workbook.isEffectivelyEmpty
   }
 
@@ -223,10 +231,15 @@ struct WorkbookWindowBinder: NSViewRepresentable {
       // Not brought back at launch: its file could not be reopened without being chosen again.
       window.isRestorable = false
       WorkbookWindows.shared.attach(window, to: id)
+      // Its close button asks to save only with the app delegate as its delegate.
+      SparkGridAppDelegate.current?.adoptWindow(window)
       observer = NotificationCenter.default.addObserver(
         forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
-      ) { _ in
-        MainActor.assumeIsolated { WorkbookWindows.shared.becameKey(id) }
+      ) { [weak window] _ in
+        MainActor.assumeIsolated {
+          WorkbookWindows.shared.becameKey(id)
+          if let window { SparkGridAppDelegate.current?.adoptWindow(window) }
+        }
       }
     }
 

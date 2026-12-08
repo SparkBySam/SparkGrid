@@ -421,6 +421,10 @@ nonisolated enum OpenFormulaPrinter {
       if name == FormulaExpr.intersectionFunction, args.count == 2 {
         return print(args[0]) + "!" + print(args[1])
       }
+      // OpenFormula's union operator is `~`.
+      if name == FormulaExpr.unionFunction, !args.isEmpty {
+        return "(" + args.map(print).joined(separator: "~") + ")"
+      }
       if name == FormulaExpr.anchorArrayFunction, args.count == 1 {
         return print(args[0])
       }

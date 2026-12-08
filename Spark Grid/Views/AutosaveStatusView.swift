@@ -57,7 +57,7 @@ struct AutosaveStatusView: View {
       if !settings.autosaveEnabled {
         Image(systemName: "icloud.slash")
           .foregroundStyle(.secondary)
-      } else if store.isAutosaving {
+      } else if store.isAutosaving || store.isCalculatingForSave {
         ProgressView()
           .controlSize(.small)
           .scaleEffect(0.75)
@@ -77,6 +77,9 @@ struct AutosaveStatusView: View {
   }
 
   private var helpText: String {
+    if store.isCalculatingForSave {
+      return "Saving — working out every formula's result to keep in the file"
+    }
     if !settings.autosaveEnabled {
       return "Autosave is off — click for settings"
     }
@@ -92,6 +95,32 @@ struct AutosaveStatusView: View {
     }
     return
       "All changes saved — autosaves \(AppSettings.label(forInterval: settings.autosaveIntervalSeconds).lowercased())"
+  }
+}
+
+/// The toolbar's history button: opens the versions the Mac has kept of this workbook.
+struct VersionHistoryButton: View {
+  @Bindable var store: SpreadsheetDocumentStore
+
+  var body: some View {
+    Button {
+      VersionsSheet.present(for: store)
+    } label: {
+      Image(systemName: "clock.arrow.circlepath")
+        .foregroundStyle(store.hasOpenFile ? .secondary : .tertiary)
+        .frame(width: 20, height: 20)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(!store.hasOpenFile)
+    .help(
+      store.hasOpenFile
+        ? "Earlier versions of this workbook" : "Save this workbook to keep earlier versions"
+    )
+    .accessibilityLabel("Version history")
+    .padding(.leading, 6)
+    // Clear room before the autosave cloud, so the two don't read as one control (Sam, Dec 4).
+    .padding(.trailing, 12)
   }
 }
 

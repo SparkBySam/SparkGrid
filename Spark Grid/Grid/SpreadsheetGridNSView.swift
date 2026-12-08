@@ -12,6 +12,11 @@ final class SpreadsheetGridNSView: NSView {
   static let defaultRowHeight = Workbook.defaultRowHeight
   /// Theme colors resolved for this view's appearance and accent. See `theme`.
   private var themeCache: (key: SparkTheme.PaletteKey, palette: SparkTheme.Palette)?
+  /// Set while an offered typing suggestion is put into the editor, whose change notice comes
+  /// back to `offerTypingSuggestion`.
+  var isInsertingTypingSuggestion = false
+  /// Header elements handed to assistive apps, kept so they stay alive while being read.
+  var accessibilityHeaders: [String: NSAccessibilityElement] = [:]
   private struct OutlineCacheKey: Equatable {
     var revision: Int
     var sheet: Int
@@ -840,6 +845,9 @@ final class SpreadsheetGridNSView: NSView {
   private enum HeaderDrag {
     case columns(anchor: Int)
     case rows(anchor: Int)
+    /// A ⌘-drag after a ⌘-click added a header: adds what it crosses to the selection.
+    case addedColumns(anchor: Int)
+    case addedRows(anchor: Int)
   }
 
   private enum ResizeTarget {
@@ -855,6 +863,8 @@ final class SpreadsheetGridNSView: NSView {
     case fill(CellRange)
     case headerColumns(Int)
     case headerRows(Int)
+    case addedHeaderColumns(Int)
+    case addedHeaderRows(Int)
   }
 
   private var autoscrollTimer: Timer?
@@ -1696,15 +1706,48 @@ final class SpreadsheetGridNSView: NSView {
     {
       return cached
     }
-    var offsets = [CGFloat](repeating: 0, count: count + 1)
-    for row in 0..<count {
-      offsets[row + 1] = offsets[row] + rowHeight(at: row)
-    }
+    let offsets = buildRowOffsets(count: count)
     layoutStamp &+= 1
     cachedRowOffsets = offsets
     cachedRowCount = count
     cachedRowLayoutRevision = revision
     cachedRowLayoutZoom = zoomScale
+    return offsets
+  }
+
+  /// Every row's top edge. Only rows that can differ from the default are asked for their
+  /// height: a stored height, hidden, hidden by the filter, wrapped text, the filter's header
+  /// row. The rest add the default height, the same value `rowHeight(at:)` gives them, so a
+  /// sheet of a million rows lays out in milliseconds instead of a second (a 1 GB CSV, Dec 1).
+  private func buildRowOffsets(count: Int) -> [CGFloat] {
+    var offsets = [CGFloat](repeating: 0, count: count + 1)
+    guard tileCapture == nil, let viewModel, let sheet = sheetForLayout() else {
+      for row in 0..<count {
+        offsets[row + 1] = offsets[row] + rowHeight(at: row)
+      }
+      return offsets
+    }
+    var special = Set(sheet.rowHeights.keys)
+    special.formUnion(sheet.fileExtras.hiddenRows)
+    special.formUnion(wrappedRowHeights(viewModel: viewModel, sheet: sheet).keys)
+    if let filter = viewModel.filterState {
+      special.formUnion(viewModel.hiddenRowsForPrint())
+      special.insert(filter.headerRow)
+    }
+    let asked = special.sorted()
+    let plain = Self.defaultRowHeight * zoomScale
+    var next = 0
+    for row in 0..<count {
+      while next < asked.count, asked[next] < row { next += 1 }
+      let height: CGFloat
+      if next < asked.count, asked[next] == row {
+        height = rowHeight(at: row)
+        next += 1
+      } else {
+        height = plain
+      }
+      offsets[row + 1] = offsets[row] + height
+    }
     return offsets
   }
 
@@ -2365,6 +2408,10 @@ final class SpreadsheetGridNSView: NSView {
     case .headerRows(let anchor):
       let row = addressAtDragPoint(point).row
       viewModel.selectRows(from: anchor, to: row)
+    case .addedHeaderColumns(let anchor):
+      viewModel.extendAddedColumns(from: anchor, to: addressAtDragPoint(point).col)
+    case .addedHeaderRows(let anchor):
+      viewModel.extendAddedRows(from: anchor, to: addressAtDragPoint(point).row)
     }
   }
 
@@ -6537,10 +6584,13 @@ final class SpreadsheetGridNSView: NSView {
           drawFormat.textColor = CellFormatRenderer.codableColor(from: theme.errorText)
           CellFormatRenderer.drawText(text, in: textRect, format: drawFormat)
         } else {
-          if paintIsDarkMode(), CellFormatRenderer.fillColor(for: paintFormat) == nil,
+          let pathFill = CellFormatRenderer.fillColor(for: paintFormat)
+          if paintIsDarkMode(), pathFill == nil,
             drawFormat.textColor == SpreadsheetViewModel.linkTextColor
           {
             drawFormat.textColor = Self.darkModeLinkColor
+          } else if let ink = drawFormat.textColor {
+            drawFormat.textColor = readableBlueInk(ink, over: pathFill)
           }
           CellFormatRenderer.drawText(text, in: textRect, format: drawFormat)
         }
@@ -7823,6 +7873,46 @@ final class SpreadsheetGridNSView: NSView {
   static let darkModeLinkColor = CodableColor(
     red: 88.0 / 255, green: 166.0 / 255, blue: 255.0 / 255, alpha: 1)
 
+  /// A blue font (the Input style's, a file's #0000FF) is lightened on a dark cell or darkened on a
+  /// light one until it reads (4.5:1), with Readable text on filled cells on. Other colors and the
+  /// file are unchanged.
+  /// The canvas behind unfilled cells, for checks.
+  var testingCanvasColor: NSColor { theme.canvas }
+
+  func readableBlueInk(_ ink: CodableColor, over fill: NSColor?) -> CodableColor {
+    guard SparkTheme.readableTextOnFills, ink.isBlueInk else { return ink }
+    let ground = CellFormatRenderer.codableColor(from: fill ?? theme.canvas)
+    return Self.readableInkCache.ink(ink, on: ground)
+  }
+
+  /// Background tiles draw off the main thread, so the cache takes a lock. A sheet has few
+  /// distinct ink and fill pairs; the cache starts over past 512.
+  private final class ReadableInkCache: @unchecked Sendable {
+    private struct Key: Hashable {
+      let ink: CodableColor
+      let ground: CodableColor
+    }
+    private let lock = NSLock()
+    private var shown: [Key: CodableColor] = [:]
+
+    func ink(_ ink: CodableColor, on ground: CodableColor) -> CodableColor {
+      let key = Key(ink: ink, ground: ground)
+      lock.lock()
+      if let cached = shown[key] {
+        lock.unlock()
+        return cached
+      }
+      lock.unlock()
+      let readable = ink.readableBlueInk(on: ground)
+      lock.lock()
+      if shown.count >= 512 { shown.removeAll(keepingCapacity: true) }
+      shown[key] = readable
+      lock.unlock()
+      return readable
+    }
+  }
+  private static let readableInkCache = ReadableInkCache()
+
   private func drawPreparedText(
     _ text: String,
     value: CellValue,
@@ -7861,6 +7951,8 @@ final class SpreadsheetGridNSView: NSView {
       // it was nearly invisible; it now follows the fill, as conditional fills already do.
       drawFormat.textColor = CodableColor.contrastingText(
         on: CellFormatRenderer.codableColor(from: fillColor))
+    } else if let ink = drawFormat.textColor {
+      drawFormat.textColor = readableBlueInk(ink, over: fillColor)
     }
     let recordedText = text
     let recordedRect = textRect
@@ -8491,12 +8583,19 @@ final class SpreadsheetGridNSView: NSView {
     let shaded = viewModel.duplicateHighlightCells
     let shade = (viewModel.duplicateHighlight?.unique == true ? NSColor.systemGreen : .systemRed)
       .withAlphaComponent(0.28)
+    // An earlier version's window: the cells that differ from the workbook now (Sam, Dec 4).
+    let versionShaded = viewModel.versionPreviewCells
+    let versionShade = NSColor.systemOrange.withAlphaComponent(0.3)
     for (rows, cols, clip) in onScreenSelectionRegions() {
       guard clip.width > 0.5, clip.height > 0.5, dirtyRect.intersects(clip) else { continue }
       NSGraphicsContext.saveGraphicsState()
       NSBezierPath(rect: clip).addClip()
       if !shaded.isEmpty {
         drawDuplicateShading(shaded, color: shade, rows: rows, cols: cols, in: dirtyRect)
+      }
+      if !versionShaded.isEmpty {
+        drawDuplicateShading(
+          versionShaded, color: versionShade, rows: rows, cols: cols, in: dirtyRect)
       }
       drawSelectionWash(
         in: dirtyRect,
@@ -9418,7 +9517,10 @@ final class SpreadsheetGridNSView: NSView {
   private func editorColors(for format: CellFormat?) -> (background: NSColor, foreground: NSColor) {
     let background = CellFormatRenderer.fillColor(for: format) ?? theme.canvas
     let bgRGB = background.usingColorSpace(.deviceRGB) ?? background
-    if let explicit = CellFormatRenderer.nsColor(format?.textColor) {
+    if let ink = format?.textColor,
+      let explicit = CellFormatRenderer.nsColor(
+        readableBlueInk(ink, over: CellFormatRenderer.fillColor(for: format)))
+    {
       return (background, explicit)
     }
     let fg = Self.luminance(of: bgRGB) > 0.65 ? NSColor.black : theme.label
@@ -10021,6 +10123,7 @@ final class SpreadsheetGridNSView: NSView {
     updateEditorFrame()
     // Chrome sits above the cell planes, so this does not rasterize them.
     displaySelectionChrome()
+    noteAccessibilitySelectionChanged()
   }
 
   func refreshFormulaHighlights() {
@@ -10255,7 +10358,8 @@ final class SpreadsheetGridNSView: NSView {
       return
     case .column(let col):
       if event.modifierFlags.contains(.command) {
-        viewModel?.commandClickColumn(col)
+        // ⌘-drag on from here adds every column it crosses (Sam, Dec 3).
+        if viewModel?.commandClickColumn(col) == true { headerDrag = .addedColumns(anchor: col) }
       } else {
         viewModel?.selectColumn(col)
         headerDrag = .columns(anchor: col)
@@ -10264,7 +10368,7 @@ final class SpreadsheetGridNSView: NSView {
       return
     case .row(let row):
       if event.modifierFlags.contains(.command) {
-        viewModel?.commandClickRow(row)
+        if viewModel?.commandClickRow(row) == true { headerDrag = .addedRows(anchor: row) }
       } else {
         viewModel?.selectRow(row)
         headerDrag = .rows(anchor: row)
@@ -10507,6 +10611,16 @@ final class SpreadsheetGridNSView: NSView {
       case .rows(let anchor):
         viewModel?.selectRows(from: anchor, to: addressAtDragPoint(point).row)
         updateAutoscrollTimer(at: point, kind: .headerRows(anchor))
+        needsDisplay = true
+        return
+      case .addedColumns(let anchor):
+        viewModel?.extendAddedColumns(from: anchor, to: addressAtDragPoint(point).col)
+        updateAutoscrollTimer(at: point, kind: .addedHeaderColumns(anchor))
+        needsDisplay = true
+        return
+      case .addedRows(let anchor):
+        viewModel?.extendAddedRows(from: anchor, to: addressAtDragPoint(point).row)
+        updateAutoscrollTimer(at: point, kind: .addedHeaderRows(anchor))
         needsDisplay = true
         return
       }
@@ -10768,6 +10882,20 @@ final class SpreadsheetGridNSView: NSView {
   func testingScrollablePageHeight() -> CGFloat { scrollablePageHeight() }
 
   /// Where `row` starts, measured from the first scrolling row.
+  /// Row edges from `buildRowOffsets` and from asking every row, with the time the first took.
+  func testingRowOffsetsBothWays() -> (fast: [CGFloat], slow: [CGFloat], seconds: Double) {
+    invalidateLayoutCache()
+    let count = rowCount()
+    let started = CFAbsoluteTimeGetCurrent()
+    let fast = buildRowOffsets(count: count)
+    let seconds = CFAbsoluteTimeGetCurrent() - started
+    var slow = [CGFloat](repeating: 0, count: count + 1)
+    for row in 0..<count {
+      slow[row + 1] = slow[row] + rowHeight(at: row)
+    }
+    return (fast, slow, seconds)
+  }
+
   func testingRowTop(_ row: Int) -> CGFloat { heightOfRows(from: frozenRowCount(), to: row) }
 
   /// The scrollable part of the view, one screen's worth, for paging.
@@ -11115,7 +11243,7 @@ final class SpreadsheetGridNSView: NSView {
       addMenuItem(menu, "Remove Table", #selector(handleMenuRemoveTable(_:)))
     } else {
       let create = addMenuItem(menu, "Create Table", #selector(handleMenuCreateTable(_:)))
-      create.isEnabled = viewModel.newTableRange != nil
+      create.isEnabled = viewModel.canCreateTable
     }
     menu.addItem(.separator())
 
@@ -11591,8 +11719,8 @@ final class SpreadsheetGridNSView: NSView {
     scrollSelectionIntoView()
   }
 
-  /// Text being typed when Command-A is pressed: the formula bar, the in-cell editor, the name
-  /// box or the find bar. Command-A selects that text rather than the sheet.
+  /// Text being typed when Command-A, Cut or Copy is pressed: the formula bar, the in-cell
+  /// editor, the name box or the find bar. Those shortcuts act on that text rather than the sheet.
   private func formulaFieldForSelectAll() -> NSText? {
     guard let responder = window?.firstResponder else { return nil }
     if let text = responder as? NSText { return text }
@@ -11613,6 +11741,15 @@ final class SpreadsheetGridNSView: NSView {
       }
       viewModel?.selectAll()
       needsDisplay = true
+      return true
+    }
+    // Text being typed (the formula bar, the in-cell editor, the name box, the find bar) takes
+    // Cut and Copy itself. The grid sees the shortcut first, and Cut cleared the cell instead of
+    // cutting the formula bar's selected text (Sam, Dec 4).
+    if settings.matches(.cut, event: event) || settings.matches(.copy, event: event),
+      let text = formulaFieldForSelectAll()
+    {
+      if settings.matches(.cut, event: event) { text.cut(nil) } else { text.copy(nil) }
       return true
     }
     if settings.matches(.copy, event: event) {
@@ -11796,9 +11933,14 @@ extension SpreadsheetGridNSView: NSTextFieldDelegate {
   /// (`TypingSuggestion`): Return or Tab takes it, typing on replaces it, Delete removes it and
   /// stops suggestions for the rest of that cell's edit.
   private func offerTypingSuggestion() {
-    guard AppSettings.shared.typingSuggestions, let viewModel,
+    guard !isInsertingTypingSuggestion, AppSettings.shared.typingSuggestions, let viewModel,
       let fieldEditor = editor.currentEditor() as? NSTextView
     else { return }
+    // Undo or Redo inside the cell takes back typing or an offered entry; like a Delete, nothing
+    // more is offered in this cell, or Undo would only bring the entry back.
+    if let undo = fieldEditor.undoManager, undo.isUndoing || undo.isRedoing {
+      (fieldEditor as? CellFieldEditor)?.deletedDuringEdit = true
+    }
     // After any Delete in this cell's edit nothing more is offered (Sam, Dec 1): the first
     // Delete takes off only the offered part. Forget the entry too, so nothing that reads it
     // later sees one that is no longer shown.
@@ -11821,7 +11963,22 @@ extension SpreadsheetGridNSView: NSTextFieldDelegate {
     let rest = String(entry.dropFirst(typed.count))
     guard !rest.isEmpty else { return }
     let full = typed + rest
-    fieldEditor.string = full
+    // Put in as an undoable change after the typed letters, so Undo takes it back. Setting the
+    // whole string left the editor's undo steps pointing at text that had moved: Undo after
+    // "No" offered North showed "orthrth" and stored it (1.9 bug test).
+    let insertion = NSRange(location: length, length: 0)
+    isInsertingTypingSuggestion = true
+    defer { isInsertingTypingSuggestion = false }
+    // Its own Undo step, apart from the key that offered it: the key's group is closed and a new
+    // one opened (the run loop closes it as usual), so the first Undo takes back only the offer.
+    fieldEditor.breakUndoCoalescing()
+    if let undo = fieldEditor.undoManager, undo.groupsByEvent, undo.groupingLevel == 1 {
+      undo.endUndoGrouping()
+      undo.beginUndoGrouping()
+    }
+    guard fieldEditor.shouldChangeText(in: insertion, replacementString: rest) else { return }
+    fieldEditor.replaceCharacters(in: insertion, with: rest)
+    fieldEditor.didChangeText()
     fieldEditor.setSelectedRange(
       NSRange(location: length, length: (full as NSString).length - length))
     viewModel.editText = full
@@ -12056,5 +12213,103 @@ enum SpreadsheetEditorFlush {
       (ownViewModel ?? SparkGridAppDelegate.current?.documentStore?.activeViewModel)?
         .commitEditIfNeeded()
     }
+  }
+}
+
+// MARK: - Accessibility (1.9, first step)
+
+/// VoiceOver reads the grid as one element: the active cell's address, what it shows and its
+/// formula, read again when the selection moves. The visible row and column headers are children
+/// with their labels. Nothing here runs unless an assistive app asks, so drawing and scrolling are
+/// unchanged.
+extension SpreadsheetGridNSView {
+  override func isAccessibilityElement() -> Bool { true }
+
+  override func accessibilityRole() -> NSAccessibility.Role? { .group }
+
+  override func accessibilityRoleDescription() -> String? { "spreadsheet" }
+
+  override func accessibilityLabel() -> String? {
+    guard let viewModel else { return "Spreadsheet" }
+    return "Sheet \(viewModel.activeSheet.name)"
+  }
+
+  override func accessibilityValue() -> Any? { accessibilityCellDescription() }
+
+  override func accessibilityHelp() -> String? {
+    "Arrow keys move between cells. Type to replace the cell, or press F2 to edit it."
+  }
+
+  /// "B2, 42, formula =SUM(A1:A3)", or "B2, blank". A range selected reads its size too.
+  func accessibilityCellDescription() -> String {
+    guard let viewModel else { return "" }
+    let address = viewModel.selectionAnchor
+    var parts = [address.a1]
+    let shown = viewModel.displayString(at: address)
+    parts.append(shown.isEmpty ? "blank" : shown)
+    let raw = viewModel.activeSheet.cell(at: address).raw
+    if FormulaSyntax.isFormula(raw) { parts.append("formula \(raw)") }
+    let range = viewModel.selectionRange.normalized
+    let rows = range.maxRow - range.minRow + 1
+    let cols = range.maxCol - range.minCol + 1
+    if rows * cols > 1 {
+      let start = CellAddress(row: range.minRow, col: range.minCol).a1
+      let end = CellAddress(row: range.maxRow, col: range.maxCol).a1
+      parts.append("\(start) to \(end) selected")
+    }
+    return parts.joined(separator: ", ")
+  }
+
+  /// The visible column and row headers, made only when an assistive app asks for them.
+  override func accessibilityChildren() -> [Any]? {
+    guard viewModel != nil, let window else { return [] }
+    var children: [Any] = []
+    let rows = visibleRowRange()
+    let cols = visibleColumnRange()
+    // Bounded: a zoomed-out window shows a few hundred headers at most.
+    for col in cols.prefix(200) where columnWidth(at: col) > 0 {
+      let rect = columnHeaderRect(for: col)
+      guard rect.maxX > headerSize, rect.minX < bounds.width else { continue }
+      children.append(
+        headerElement(
+          label: "Column \(A1Notation.columnLabel(for: col))", rect: rect, window: window))
+    }
+    for row in rows.prefix(200) where rowHeight(at: row) > 0 {
+      let rect = rowHeaderRect(for: row)
+      guard rect.maxY > headerSize, rect.minY < bounds.height else { continue }
+      children.append(headerElement(label: "Row \(row + 1)", rect: rect, window: window))
+    }
+    return children
+  }
+
+  private func headerElement(label: String, rect: NSRect, window: NSWindow) -> Any {
+    let onScreen = window.convertToScreen(convert(rect, to: nil))
+    if let kept = accessibilityHeaders[label] {
+      kept.setAccessibilityFrame(onScreen)
+      return kept
+    }
+    // Assistive apps read the element after this returns; the grid keeps it alive until then.
+    if accessibilityHeaders.count > 1_000 { accessibilityHeaders.removeAll() }
+    let element = NSAccessibilityElement()
+    element.setAccessibilityRole(.staticText)
+    element.setAccessibilityLabel(label)
+    element.setAccessibilityValue(label)
+    element.setAccessibilityParent(self)
+    element.setAccessibilityFrame(onScreen)
+    accessibilityHeaders[label] = element
+    return element
+  }
+
+  /// Tells an assistive app the active cell changed, and with VoiceOver on, says the new cell.
+  func noteAccessibilitySelectionChanged() {
+    guard NSWorkspace.shared.isVoiceOverEnabled else { return }
+    NSAccessibility.post(element: self, notification: .valueChanged)
+    guard window?.firstResponder === self else { return }
+    NSAccessibility.post(
+      element: self, notification: .announcementRequested,
+      userInfo: [
+        .announcement: accessibilityCellDescription(),
+        .priority: NSAccessibilityPriorityLevel.high.rawValue,
+      ])
   }
 }

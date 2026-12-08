@@ -255,15 +255,24 @@ final class SparkGridAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
   private func configureMainWindow() {
     for window in NSApp.windows where window.canBecomeMain {
-      if window.delegate !== self {
-        window.delegate = self
-      }
-      installPrintingResponder(in: window)
-      if window.identifier?.rawValue.hasPrefix("workbook") == true {
-        // The title bar takes the toolbar's ground, so dark mode is one warm graphite band.
-        window.titlebarAppearsTransparent = true
-        window.backgroundColor = SparkTheme.chrome
-      }
+      adoptWindow(window)
+    }
+  }
+
+  /// Makes this the window's delegate, so closing a workbook window asks to save and cells get
+  /// Spark Grid's field editor. Called for every window at launch and on activation, and by each
+  /// workbook window as it appears: SwiftUI gives a window its own delegate, and a window opened
+  /// while the app was already active (New, Open) kept it until the app was next activated, so
+  /// its close button closed it without asking.
+  func adoptWindow(_ window: NSWindow) {
+    if window.delegate !== self {
+      window.delegate = self
+    }
+    installPrintingResponder(in: window)
+    if window.identifier?.rawValue.hasPrefix("workbook") == true {
+      // The title bar takes the toolbar's ground, so dark mode is one warm graphite band.
+      window.titlebarAppearsTransparent = true
+      window.backgroundColor = SparkTheme.chrome
     }
   }
 
