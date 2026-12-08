@@ -155,7 +155,9 @@ enum SpreadsheetClipboard {
         }
       } else {
         switch character {
-        case "\"":
+        case "\"" where field.isEmpty:
+          // Only a quote that opens a field starts a quoted field, as in Excel. A quote inside a
+          // field is text: a pasted =IF(A1="x",1,0) lost its quotes (Sam, Dec 4).
           inQuotes = true
         case "\t":
           row.append(field)

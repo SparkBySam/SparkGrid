@@ -12,15 +12,21 @@ public nonisolated struct FormulaSaveStamp: Sendable {
   public var pendingCrossSheet: CrossSheetBackground.Request?
   /// A structural edit moved or replaced formulas. Imported caches from before that edit are stale.
   public var recalculateAllFormulas: Bool
+  /// With `recalculateAllFormulas`, calculate every formula even above `recalculateOnSaveLimit`.
+  /// The write runs off the main thread, so a Save or an autosave can take the time; the save a
+  /// close or Quit asks for leaves it off, so quitting is not held up (1.9, gaps item 8).
+  public var calculatesAboveLimit: Bool
 
   public init(
     freshValues: [String: [CellAddress: CellValue]] = [:],
     pendingCrossSheet: CrossSheetBackground.Request? = nil,
-    recalculateAllFormulas: Bool = false
+    recalculateAllFormulas: Bool = false,
+    calculatesAboveLimit: Bool = false
   ) {
     self.freshValues = freshValues
     self.pendingCrossSheet = pendingCrossSheet
     self.recalculateAllFormulas = recalculateAllFormulas
+    self.calculatesAboveLimit = calculatesAboveLimit
   }
 
   public static let empty = FormulaSaveStamp()
@@ -36,10 +42,11 @@ public nonisolated enum FormulaCacheWriter {
       // whole workbook is calculated, so the file keeps its results for Quick Look and apps that
       // only read them (found in the 1.6 bug test: an Undo after a paste saved none). Above it,
       // the 114k-formula stress workbook took 8.7 s and Quit waits on a save, so the stale
-      // results are dropped instead: Excel recalculates a file with no results when it opens
-      // it, and so does Spark Grid.
+      // results are dropped instead, unless the stamp says to calculate them (Save and autosave
+      // since 1.9): Excel recalculates a file with no results when it opens it, and so does
+      // Spark Grid.
       var book = withoutFormulaResults(workbook)
-      guard formulaCount(book) <= recalculateOnSaveLimit else {
+      guard stamp.calculatesAboveLimit || formulaCount(book) <= recalculateOnSaveLimit else {
         keepSavedResultsOfUnknownFunctions(from: workbook, in: &book)
         return book
       }

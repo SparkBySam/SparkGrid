@@ -330,6 +330,76 @@ public nonisolated struct CodableColor: Codable, Equatable, Hashable, Sendable {
     }
     return CodableColor(red: 0, green: 0, blue: 0, alpha: 1)
   }
+
+  /// WCAG relative luminance (sRGB channels linearised), 0 (black) through 1 (white).
+  public var contrastLuminance: Double {
+    func linear(_ channel: Double) -> Double {
+      let c = min(1, max(0, channel))
+      return c <= 0.040_45 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+  }
+
+  /// WCAG contrast ratio between two colors, 1 (none) through 21 (black on white).
+  public static func contrastRatio(_ lhs: CodableColor, _ rhs: CodableColor) -> Double {
+    let a = lhs.contrastLuminance
+    let b = rhs.contrastLuminance
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+  }
+
+  /// A blue or blue-violet ink, as used for input cells (the Input style's #3F3F76, a file's
+  /// #0000FF or #4472C4): hue 180°–285° with real color in it.
+  public var isBlueInk: Bool {
+    let high = max(red, green, blue)
+    let low = min(red, green, blue)
+    let chroma = high - low
+    guard high > 0, chroma >= 0.15, chroma / high >= 0.25 else { return false }
+    var hue: Double
+    if high == red {
+      hue = 60 * ((green - blue) / chroma).truncatingRemainder(dividingBy: 6)
+    } else if high == green {
+      hue = 60 * ((blue - red) / chroma + 2)
+    } else {
+      hue = 60 * ((red - green) / chroma + 4)
+    }
+    if hue < 0 { hue += 360 }
+    return (180...285).contains(hue)
+  }
+
+  /// Contrast a blue ink needs on its background before it is left alone (WCAG AA for text).
+  public static let readableInkContrast = 4.5
+
+  /// A blue ink shown so it can be read on `background`: unchanged when it already has
+  /// `readableInkContrast`, otherwise mixed toward white on a dark background or toward black on
+  /// a light one, only as far as it takes. Other colors are returned unchanged. Only the screen
+  /// uses this; files keep the color they have.
+  public func readableBlueInk(on background: CodableColor) -> CodableColor {
+    guard isBlueInk else { return self }
+    guard Self.contrastRatio(self, background) < Self.readableInkContrast else { return self }
+    let white = CodableColor(red: 1, green: 1, blue: 1, alpha: 1)
+    let black = CodableColor(red: 0, green: 0, blue: 0, alpha: 1)
+    let toward =
+      Self.contrastRatio(white, background) >= Self.contrastRatio(black, background)
+      ? white : black
+    func mix(_ t: Double) -> CodableColor {
+      CodableColor(
+        red: red + (toward.red - red) * t,
+        green: green + (toward.green - green) * t,
+        blue: blue + (toward.blue - blue) * t,
+        alpha: alpha)
+    }
+    var low = 0.0
+    var high = 1.0
+    for _ in 0..<20 {
+      let middle = (low + high) / 2
+      if Self.contrastRatio(mix(middle), background) >= Self.readableInkContrast {
+        high = middle
+      } else {
+        low = middle
+      }
+    }
+    return mix(high)
+  }
 }
 
 extension CellFormat {

@@ -68,11 +68,7 @@ struct SpreadsheetFileCommands: Commands {
 
       Button("Browse Versions…") {
         guard let store else { return }
-        SparkDialogPresenter.present(
-          title: "Versions", width: 420, in: WorkbookWindows.shared.window(of: store)
-        ) { close in
-          VersionsSheet(store: store, onDismiss: close)
-        }
+        VersionsSheet.present(for: store)
       }
       .disabled(store?.fileURL == nil)
 

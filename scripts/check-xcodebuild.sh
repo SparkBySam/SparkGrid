@@ -1,17 +1,15 @@
 #!/bin/bash
-# Release builds of the app and Quick Look into separate /tmp derived-data folders.
+# Release build of the app into a derived-data folder of this run, deleted when the stage ends.
+# The app embeds the Quick Look extension (target dependency), so this one build also
+# builds Spark Grid Quick Look in Release. A second Quick Look build in its own folder
+# compiled everything again for nothing.
 # Exit 10 when hosted CI does not have Xcode 27. That skip does not change
 # the deployment target or the Swift language mode.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-app_dd="/tmp/spark-grid-ci-app"
-ql_dd="/tmp/spark-grid-ci-ql"
-
-cleanup() {
-  rm -rf "$app_dd" "$ql_dd"
-}
-trap cleanup EXIT
+work="$(mktemp -d "${SPARK_GRID_CI_TMP:-/tmp}/spark-grid-ci-app.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
 
 if [[ -n "${CI:-}" ]]; then
   line="$(xcodebuild -version | awk 'NR==1 {print $2}')"
@@ -31,15 +29,12 @@ xcodebuild \
   -scheme "Spark Grid" \
   -configuration Release \
   -destination "platform=macOS" \
-  -derivedDataPath "$app_dd" \
+  -derivedDataPath "$work" \
   CODE_SIGNING_ALLOWED=NO \
   build
 
-xcodebuild \
-  -project "$root/Spark Grid.xcodeproj" \
-  -scheme "Spark Grid Quick Look" \
-  -configuration Release \
-  -destination "platform=macOS" \
-  -derivedDataPath "$ql_dd" \
-  CODE_SIGNING_ALLOWED=NO \
-  build
+appex="$(find "$work/Build/Products/Release" -maxdepth 5 -name 'Spark Grid Quick Look.appex' -path '*PlugIns*' | head -1)"
+if [[ -z "$appex" ]]; then
+  echo "xcodebuild: Spark Grid.app has no Spark Grid Quick Look.appex in PlugIns" >&2
+  exit 1
+fi

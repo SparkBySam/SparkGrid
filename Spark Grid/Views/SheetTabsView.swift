@@ -98,6 +98,10 @@ struct SheetTabsView: View {
 
       Spacer(minLength: 0)
 
+      if let summary = viewModel.versionPreviewSummary {
+        VersionPreviewBar(viewModel: viewModel, summary: summary)
+      }
+
       if let summary = viewModel.duplicateHighlightSummary {
         HStack(spacing: 6) {
           Circle()
@@ -241,5 +245,9 @@ struct SheetTabsView: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    // VoiceOver reads "Sheet Orders, current sheet" (1.9).
+    .accessibilityLabel("Sheet \(name)")
+    .accessibilityValue(isActive ? "current sheet" : "")
+    .accessibilityAddTraits(isActive ? .isSelected : [])
   }
 }

@@ -22,6 +22,10 @@ extension SpreadsheetViewModel {
     _ ranges: [CellRange], structural: Bool = false,
     permission: SheetProtection.Permission? = nil
   ) -> Bool {
+    if isOpeningFile {
+      protectionNotice = Self.openingFileMessage
+      return false
+    }
     // A locked range refuses any change to its cells, protected sheet or not.
     if let lock = rangeLock(touching: ranges) {
       protectionNotice =

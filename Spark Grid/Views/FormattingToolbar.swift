@@ -95,8 +95,14 @@ struct FormattingToolbar: View {
       }
       .onChange(of: showLabels) { _, _ in variantWidths = [:] }
 
+      // On screen as in other apps; it was only in View and ⌘+ / ⌘− (Sam, Dec 4).
+      zoomMenu
+        .padding(.leading, 6)
+
+      // Earlier versions beside autosave, as File › Browse Versions (Sam, Dec 3).
+      VersionHistoryButton(store: store)
       AutosaveStatusView(store: store)
-        .padding(.horizontal, 6)
+        .padding(.trailing, 6)
     }
     .frame(maxWidth: .infinity)
     .frame(height: toolbarHeight)
@@ -442,8 +448,50 @@ struct FormattingToolbar: View {
       .help("Align, wrap, and rotate")
 
       mergeMenu
+
+      freezeMenu
     }
   }
+
+  /// Keep rows or columns in view while the rest scrolls (Sam, Dec 4: from the Sheet menu).
+  private var freezeMenu: some View {
+    ToolbarMenuButton(title: "Freeze", showLabel: showLabels, width: 32) {
+      freezeItems
+    } label: {
+      Image(systemName: "snowflake")
+        .font(.system(size: 13, weight: viewModel.hasFrozenPanes ? .semibold : .regular))
+        .foregroundStyle(viewModel.hasFrozenPanes ? SparkStyle.accent : SparkStyle.label)
+    }
+    .help("Freeze rows or columns")
+  }
+
+  @ViewBuilder private var freezeItems: some View {
+    Button("Freeze Top Row") { viewModel.freezeTopRow() }
+    Button("Freeze First Column") { viewModel.freezeFirstColumn() }
+    Button("Freeze up to Selection") { viewModel.freezePanesOrExplain(.both) }
+    Divider()
+    Button("Unfreeze") { viewModel.unfreezePanes() }
+      .disabled(!viewModel.hasFrozenPanes)
+  }
+
+  /// The zoom, as a percentage that opens the choices.
+  private var zoomMenu: some View {
+    ToolbarMenuButton(title: "Zoom", showLabel: showLabels, width: 44) {
+      ForEach(Self.zoomSteps, id: \.self) { step in
+        Button("\(Int((step * 100).rounded()))%") { viewModel.zoomScale = step }
+      }
+      Divider()
+      Button("Zoom In") { viewModel.zoomIn() }
+      Button("Zoom Out") { viewModel.zoomOut() }
+    } label: {
+      Text("\(Int((viewModel.zoomScale * 100).rounded()))%")
+        .font(.system(size: 11, weight: .medium))
+        .monospacedDigit()
+    }
+    .help("Zoom")
+  }
+
+  private static let zoomSteps: [CGFloat] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
   /// Sort, Filter, AutoSum and Highlight: the everyday data tools.
   private var dataGroup: some View {
@@ -482,7 +530,7 @@ struct FormattingToolbar: View {
     }
   }
 
-  /// Chart and Table. Pivot and Link join them in 1.4.
+  /// Chart, Table and Comment.
   private var insertGroup: some View {
     HStack(spacing: 2) {
       ToolbarIconButton(systemName: "chart.bar.xaxis", title: "Chart", showLabel: showLabels) {
@@ -494,7 +542,13 @@ struct FormattingToolbar: View {
       ) {
         toggleTable()
       }
-      .disabled(tableIndex == nil && viewModel.newTableRange == nil)
+      .disabled(tableIndex == nil && !viewModel.canCreateTable)
+      ToolbarIconButton(
+        systemName: "text.bubble", title: "Comment", showLabel: showLabels,
+        active: viewModel.selectedComment != nil
+      ) {
+        CellNotePresenter.presentComment(from: viewModel)
+      }
     }
   }
 
@@ -516,6 +570,7 @@ struct FormattingToolbar: View {
           Button("Wrap") { viewModel.setTextDisplay(.wrap) }
           Button("Overflow") { viewModel.setTextDisplay(.overflow) }
         }
+        Menu("Freeze") { freezeItems }
         Divider()
       }
       if fold >= .dataAndInsert {
@@ -529,7 +584,10 @@ struct FormattingToolbar: View {
       Button(viewModel.selectedTableIndex == nil ? "Create Table" : "Remove Table") {
         toggleTable()
       }
-      .disabled(viewModel.selectedTableIndex == nil && viewModel.newTableRange == nil)
+      .disabled(viewModel.selectedTableIndex == nil && !viewModel.canCreateTable)
+      Button(viewModel.selectedComment == nil ? "Comment…" : "Edit Comment…") {
+        CellNotePresenter.presentComment(from: viewModel)
+      }
     } label: {
       Image(systemName: "chevron.right.2")
         .font(.system(size: 12, weight: .semibold))
@@ -826,6 +884,7 @@ private struct ToolbarSwatchDisclosure<Icon: View, PopoverContent: View>: View {
         popoverContent()
           .padding(12)
           .frame(minWidth: 220)
+          .background(SparkStyle.window)
       }
 
       if shows {
@@ -1080,48 +1139,94 @@ private enum ToolbarColorPanel {
   }
 }
 
+/// Fill's options (the chevron beside the paint bucket), in the app's look like the other toolbar
+/// drop-downs: amber rows, Spark switch and swatches, not system buttons in macOS blue (Sam, Dec 3).
 private struct FillToolbarPopoverContent: View {
   @Binding var bandHasHeader: Bool
   @Binding var bandColor: Color
   var onNoFill: () -> Void
   var onApplyBands: () -> Void
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Button("No Fill", action: onNoFill)
-        .buttonStyle(.bordered)
+  private static let presets: [(name: String, color: Color)] = [
+    ("Blue", Color(nsColor: .systemBlue).opacity(0.22)),
+    ("Gray", Color(nsColor: .systemGray).opacity(0.22)),
+    ("Green", Color(nsColor: .systemGreen).opacity(0.22)),
+    ("Amber", Color(nsColor: .systemOrange).opacity(0.22)),
+    ("Purple", Color(nsColor: .systemPurple).opacity(0.22)),
+  ]
 
-      Divider()
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Button(action: onNoFill) {
+        HStack(spacing: 8) {
+          Image(systemName: "square.slash")
+            .frame(width: 16)
+            .foregroundStyle(SparkStyle.secondaryLabel)
+          Text("No Fill")
+        }
+      }
+      .buttonStyle(SparkMenuRowStyle())
+
+      Rectangle().fill(SparkStyle.separator).frame(height: 1)
 
       Text("Alternating Row Colors")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(SparkStyle.secondaryLabel)
 
-      Toggle("First row is header", isOn: $bandHasHeader)
-
-      HStack(spacing: 8) {
-        Text("Band color")
-          .font(.caption)
-        ColorPicker("", selection: $bandColor, supportsOpacity: false)
-          .labelsHidden()
+      SparkDialogGroup {
+        SparkDialogRow(label: "First row is header") {
+          Toggle("", isOn: $bandHasHeader)
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(SparkStyle.accent)
+        }
+        SparkDialogDivider()
+        SparkDialogRow(label: "Band color") {
+          HStack(spacing: 6) {
+            ForEach(Self.presets, id: \.name) { preset in
+              presetSwatch(preset.name, color: preset.color)
+            }
+            ColorPicker("", selection: $bandColor, supportsOpacity: false)
+              .labelsHidden()
+              .help("Another color")
+          }
+        }
       }
 
-      HStack(spacing: 8) {
-        bandPresetButton("Blue", color: Color(nsColor: .systemBlue).opacity(0.22))
-        bandPresetButton("Gray", color: Color(nsColor: .systemGray).opacity(0.22))
-        bandPresetButton("Green", color: Color(nsColor: .systemGreen).opacity(0.22))
+      HStack {
+        Spacer()
+        Button("Apply to Selection", action: onApplyBands)
+          .buttonStyle(.borderedProminent)
+          .tint(SparkStyle.accent)
+          .controlSize(.small)
       }
-
-      Button("Apply to Selection", action: onApplyBands)
-        .buttonStyle(.borderedProminent)
-        .frame(maxWidth: .infinity, alignment: .trailing)
     }
+    .frame(width: 300, alignment: .leading)
   }
 
-  private func bandPresetButton(_ title: String, color: Color) -> some View {
-    Button(title) { bandColor = color }
-      .buttonStyle(.bordered)
-      .font(.caption)
+  private func presetSwatch(_ name: String, color: Color) -> some View {
+    let selected =
+      NSColor(color).usingColorSpace(.sRGB) == NSColor(bandColor).usingColorSpace(.sRGB)
+    return Button {
+      bandColor = color
+    } label: {
+      RoundedRectangle(cornerRadius: 4)
+        .fill(SparkStyle.canvas)
+        .overlay(RoundedRectangle(cornerRadius: 4).fill(color))
+        .overlay(
+          RoundedRectangle(cornerRadius: 4)
+            .strokeBorder(
+              selected ? SparkStyle.accent : SparkStyle.chromeBorder,
+              lineWidth: selected ? 2 : 0.5)
+        )
+        .frame(width: 20, height: 20)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(name)
+    .accessibilityLabel(name)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
 

@@ -31,6 +31,10 @@ public nonisolated enum A1Reference {
     }
   }
 
+  /// A sheet's last column (XFD) and row, as in other apps.
+  public static let maxColumns = 16_384
+  public static let maxRows = 1_048_576
+
   public static func parseAddress(_ text: String) -> ParsedAddress? {
     let upper = text.uppercased()
     guard !upper.isEmpty else { return nil }
@@ -50,7 +54,11 @@ public nonisolated enum A1Reference {
       colLetters.append(upper[index])
       index = upper.index(after: index)
     }
-    guard !colLetters.isEmpty, let col = A1Notation.columnIndex(from: colLetters) else {
+    // A sheet ends at XFD (3 letters) and row 1,048,576. Past that the text is a name, not a
+    // cell, as in other apps: `=Double19` uses a defined name Double19 (1.9).
+    guard !colLetters.isEmpty, colLetters.count <= 3,
+      let col = A1Notation.columnIndex(from: colLetters), col < maxColumns
+    else {
       return nil
     }
 
@@ -65,7 +73,9 @@ public nonisolated enum A1Reference {
       rowDigits.append(upper[index])
       index = upper.index(after: index)
     }
-    guard index == upper.endIndex, let rowNumber = Int(rowDigits), rowNumber >= 1 else {
+    guard index == upper.endIndex, rowDigits.count <= 7, let rowNumber = Int(rowDigits),
+      rowNumber >= 1, rowNumber <= maxRows
+    else {
       return nil
     }
 

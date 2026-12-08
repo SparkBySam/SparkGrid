@@ -50,6 +50,9 @@ public struct SpreadsheetDocument {
   public static var writableContentTypes: [UTType] { [.spreadsheetML, .commaSeparatedText] }
 
   public var workbook: Workbook
+  /// The file had more rows or columns than a sheet holds, and only the first ones were read.
+  /// Such a file must open as a new workbook, so saving can't write the shorter copy over it.
+  public var openedTruncated = false
 
   public init(workbook: Workbook = .empty) {
     self.workbook = workbook
@@ -61,22 +64,26 @@ public struct SpreadsheetDocument {
     if isXLSX(data: data, contentType: contentType) {
       return try XLSXCodec.importWorkbook(from: data)
     }
-    let text = decodeText(from: data)
     var sheet = Sheet(name: sheetName)
-    sheet.replaceCells(CSVCodec.importCSV(text))
+    sheet.replaceCells(CSVCodec.importCSV(data: data).cells)
     return Workbook(sheets: [sheet])
   }
 
+  /// A workbook or CSV file. A CSV is read from its mapped bytes, not copied into memory first.
   public static func load(from url: URL) throws -> SpreadsheetDocument {
-    let data = try Data(contentsOf: url)
     let name = url.deletingPathExtension().lastPathComponent
+    let sheetName = name.isEmpty ? "Sheet1" : name
     let type = UTType(filenameExtension: url.pathExtension)
-    let workbook = try workbook(
-      from: data,
-      sheetName: name.isEmpty ? "Sheet1" : name,
-      contentType: type
-    )
-    return SpreadsheetDocument(workbook: workbook)
+    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+    if isXLSX(data: data, contentType: type) {
+      return SpreadsheetDocument(workbook: try XLSXCodec.importWorkbook(from: Data(data)))
+    }
+    let result = CSVCodec.importCSV(data: data)
+    var sheet = Sheet(name: sheetName)
+    sheet.replaceCells(result.cells)
+    var document = SpreadsheetDocument(workbook: Workbook(sheets: [sheet]))
+    document.openedTruncated = result.truncated
+    return document
   }
 
   private static func isXLSX(data: Data, contentType: UTType?) -> Bool {
@@ -90,13 +97,6 @@ public struct SpreadsheetDocument {
     // ZIP local file header signature
     return data.starts(with: [0x50, 0x4B, 0x03, 0x04])
       || data.starts(with: [0x50, 0x4B, 0x05, 0x06])
-  }
-
-  private static func decodeText(from data: Data) -> String {
-    if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
-    if let utf16 = String(data: data, encoding: .utf16) { return utf16 }
-    if let macRoman = String(data: data, encoding: .macOSRoman) { return macRoman }
-    return String(decoding: data, as: UTF8.self)
   }
 }
 

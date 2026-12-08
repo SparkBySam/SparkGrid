@@ -108,7 +108,8 @@ extension FormulaEvaluator {
 
   /// CELL(info, reference) for the parts that depend on the cell itself: "address", "row",
   /// "col", "contents", "type" (b blank, l text, v value), "prefix" (' for text) and
-  /// "filename" (empty until saved). Width, format and the rest are #VALUE! for now.
+  /// "filename" (empty until saved); "format", "color", "parentheses" and "protect" from the
+  /// cell's format (1.9). "width" spills, so it is answered by `cellWidthArray`.
   func evalCELL(_ args: [FormulaExpr]) -> CellValue {
     guard args.count == 2 else { return .error(.value) }
     let info = evaluate(args[0])
@@ -118,7 +119,13 @@ extension FormulaEvaluator {
     let ref = FormulaRef(
       sheet: target.sheet, row: address.row, col: address.col, absRow: true, absCol: true)
     let value = lookup(ref)
-    switch info.asString.lowercased() {
+    let infoType = info.asString.lowercased()
+    if let facts = cellFactsInfo(
+      infoType, sheet: target.sheet ?? formulaSheetName ?? "", address: address)
+    {
+      return facts
+    }
+    switch infoType {
     case "address":
       return .string("$" + A1Notation.columnLabel(for: address.col) + "$" + String(address.row + 1))
     case "row": return .number(Double(address.row + 1))

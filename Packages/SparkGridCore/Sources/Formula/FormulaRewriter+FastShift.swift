@@ -100,6 +100,8 @@ private struct FastShifter {
       i += 1
     }
     guard i == to, i > digitsStart, i - digitsStart <= 9, row >= 1 else { return nil }
+    // Past XFD or row 1,048,576 it is a name, as the parser reads it, and is left alone.
+    guard col <= A1Reference.maxColumns, row <= A1Reference.maxRows else { return nil }
     return Address(col: col - 1, row: row - 1, absCol: absCol, digitsStart: digitsStart)
   }
 

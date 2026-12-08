@@ -135,6 +135,12 @@ public final class WorkbookSession {
       shortcut: "",
       parameters: "sheet (optional)"
     ),
+    EngineCommand(
+      id: "sheet.duplicate",
+      label: "Duplicate Sheet",
+      shortcut: "",
+      parameters: "sheet (optional), name (optional)"
+    ),
   ]
 
   public init(workbook: Workbook = Workbook()) {
@@ -273,6 +279,8 @@ public final class WorkbookSession {
       return renameSheet(arguments, workbook: &workbook)
     case "sheet.delete":
       return deleteSheet(arguments, workbook: &workbook)
+    case "sheet.duplicate":
+      return duplicateSheet(arguments, workbook: &workbook)
     default:
       return Applied(ok: false, message: "Unknown command \(id)", change: emptyChange(workbook))
     }
@@ -630,6 +638,78 @@ public final class WorkbookSession {
       message: "",
       change: WorkbookChange(structural: true, addresses: [], sheetName: remaining)
     )
+  }
+
+  /// A copy of a sheet, put just after it: cells, formats, sizes, merges, rules, charts,
+  /// pictures, comments, links and print settings. Tables, pivot tables and charts kept from
+  /// the file stay on the original, since each needs a workbook-wide name or part of its own.
+  /// Formulas are copied as written, so one that names its own sheet still reads the original.
+  private func duplicateSheet(_ arguments: [String: String], workbook: inout Workbook) -> Applied {
+    guard let index = sheetIndex(arguments["sheet"], workbook: workbook) else {
+      return Applied(
+        ok: false, message: "sheet.duplicate sheet was not found", change: emptyChange(workbook))
+    }
+    let preferred = arguments["name"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard preferred.utf8.count <= 200 else {
+      return Applied(
+        ok: false, message: "sheet.duplicate name is too long", change: emptyChange(workbook))
+    }
+    let source = workbook.sheets[index]
+    let name: String
+    if preferred.isEmpty {
+      name = copySheetName(for: source.name, workbook: workbook)
+    } else {
+      name = uniqueSheetName(preferred, workbook: workbook)
+    }
+    var copy = source
+    copy.id = UUID()
+    copy.name = name
+    copy.charts = source.charts.map { chart in
+      var chart = chart
+      chart.id = UUID()
+      return chart
+    }
+    copy.images = source.images.map { image in
+      var image = image
+      image.id = UUID()
+      return image
+    }
+    copy.fileExtras.rangeLocks = source.fileExtras.rangeLocks.map { lock in
+      var lock = lock
+      lock.id = UUID()
+      return lock
+    }
+    copy.fileExtras.tables = []
+    copy.fileExtras.foreignCharts = []
+    copy.fileExtras.pivotTables = []
+    copy.fileExtras.sparkPivots = []
+    copy.fileExtras.builtInNames = [:]
+    // A copy of a hidden sheet shows, so the person sees what they made.
+    copy.fileExtras.visibility = .visible
+    let insertAt = index + 1
+    workbook.sheets.insert(copy, at: insertAt)
+    if workbook.activeSheetIndex >= insertAt {
+      workbook.activeSheetIndex += 1
+    }
+    return Applied(
+      ok: true,
+      message: "",
+      change: WorkbookChange(structural: true, addresses: [], sheetName: name)
+    )
+  }
+
+  /// "Sales (2)", then "Sales (3)", as other spreadsheet apps name a copied sheet. Kept to the
+  /// 31 characters a sheet name may have in a file.
+  private func copySheetName(for original: String, workbook: Workbook) -> String {
+    var suffix = 2
+    while suffix < 10_000 {
+      let tail = " (\(suffix))"
+      let base = String(original.prefix(max(1, 31 - tail.count)))
+      let candidate = base + tail
+      if sheetIndex(candidate, workbook: workbook) == nil { return candidate }
+      suffix += 1
+    }
+    return uniqueSheetName("Sheet", workbook: workbook)
   }
 
   private func sort(

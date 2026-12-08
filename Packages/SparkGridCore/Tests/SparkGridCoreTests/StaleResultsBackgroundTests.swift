@@ -50,4 +50,28 @@ final class StaleResultsBackgroundTests: XCTestCase {
     XCTAssertFalse(engine.isCalculatingStaleResults)
     XCTAssertTrue(engine.formulaSaveStamp().recalculateAllFormulas)
   }
+
+  /// A save straight after the step, before the background calculation lands, still writes every
+  /// result when its stamp asks (Save and autosave since 1.9); the save Quit asks for leaves them
+  /// out, as before.
+  func testASaveBeforeTheBackgroundCalculationStillWritesResults() {
+    let engine = FormulaEngine()
+    let workbook = bigWorkbook()
+    engine.rebuild(workbook: workbook, recalculate: false, trustImportedCaches: false)
+    var stamp = engine.formulaSaveStamp()
+    XCTAssertTrue(stamp.recalculateAllFormulas, "the background calculation has not landed")
+    let c10 = CellAddress(row: 9, col: 2)
+    let last = CellAddress(row: FormulaCacheWriter.recalculateOnSaveLimit / 2 + 9, col: 2)
+
+    stamp.calculatesAboveLimit = false
+    let quitting = FormulaCacheWriter.prepare(workbook, stamp: stamp)
+    XCTAssertNil(quitting.sheets[0].cell(at: c10).importedFormulaResult)
+
+    stamp.calculatesAboveLimit = true
+    let saved = FormulaCacheWriter.prepare(workbook, stamp: stamp)
+    XCTAssertEqual(saved.sheets[0].cell(at: c10).importedFormulaResult, "19")
+    XCTAssertEqual(
+      saved.sheets[0].cell(at: last).importedFormulaResult,
+      String((FormulaCacheWriter.recalculateOnSaveLimit / 2 + 9) * 2 + 1))
+  }
 }

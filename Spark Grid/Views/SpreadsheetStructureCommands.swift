@@ -13,6 +13,37 @@ struct SpreadsheetStructureCommands: Commands {
 
   var body: some Commands {
     CommandMenu("Sheet") {
+      Button("New Sheet") { viewModel?.addSheet() }
+        .disabled(viewModel == nil)
+      Button("Duplicate Sheet") {
+        guard let viewModel else { return }
+        viewModel.duplicateSheet(at: viewModel.workbook.activeSheetIndex)
+      }
+      .disabled(viewModel == nil)
+      Button("Rename Sheet…") {
+        Self.promptRenameSheet(viewModel: viewModel)
+      }
+      .disabled(viewModel == nil)
+      Button("Delete Sheet…") {
+        Self.confirmDeleteSheet(viewModel: viewModel)
+      }
+      .disabled(viewModel?.canHideActiveSheet != true)
+      Button("Hide Sheet") {
+        guard let viewModel else { return }
+        viewModel.setSheetHidden(true, at: viewModel.workbook.activeSheetIndex)
+      }
+      .disabled(viewModel?.canHideActiveSheet != true)
+      // Right-clicking a tab was the only way back to a hidden sheet.
+      let hiddenSheets = viewModel?.unhideableSheets ?? []
+      Menu("Unhide Sheet") {
+        ForEach(hiddenSheets, id: \.index) { hidden in
+          Button(hidden.name) { viewModel?.setSheetHidden(false, at: hidden.index) }
+        }
+      }
+      .disabled(hiddenSheets.isEmpty)
+
+      Divider()
+
       let axis = viewModel?.selectionAxis ?? .cells
 
       Button {
@@ -57,156 +88,43 @@ struct SpreadsheetStructureCommands: Commands {
 
       Divider()
 
-      let outlineAxis = viewModel?.outlineAxisForSelection ?? .rows
-      let outline = viewModel?.hasOutline ?? (rows: false, columns: false)
-      Button {
-        viewModel?.groupSelection(outlineAxis)
-      } label: {
-        Text(outlineAxis == .rows ? "Group Rows" : "Group Columns")
-      }
-      .hotkey(.groupRowsOrColumns, settings)
-      .disabled(viewModel == nil)
-      Button {
-        viewModel?.ungroupSelection(outlineAxis)
-      } label: {
-        Text(outlineAxis == .rows ? "Ungroup Rows" : "Ungroup Columns")
-      }
-      .hotkey(.ungroupRowsOrColumns, settings)
-      .disabled(outlineAxis == .rows ? !outline.rows : !outline.columns)
-      Button("Collapse or Expand Group") {
-        viewModel?.toggleOutlineGroupAtSelection(outlineAxis)
-      }
-      .disabled(outlineAxis == .rows ? !outline.rows : !outline.columns)
-      Button("Collapse All Groups") {
-        viewModel?.showOutlineLevel(0, .rows)
-        viewModel?.showOutlineLevel(0, .columns)
-      }
-      .disabled(!outline.rows && !outline.columns)
-      Button("Expand All Groups") {
-        viewModel?.showOutlineLevel(nil, .rows)
-        viewModel?.showOutlineLevel(nil, .columns)
-      }
-      .disabled(!outline.rows && !outline.columns)
-      let rowDepth = viewModel?.outlineDepth(.rows) ?? 0
-      let columnDepth = viewModel?.outlineDepth(.columns) ?? 0
-      Menu("Show Row Levels") {
-        ForEach(Array(1...max(rowDepth + 1, 1)), id: \.self) { level in
-          Button("Level \(level)") { viewModel?.showOutlineLevelButton(level, .rows) }
+      // Protect Sheet, the range locks and the cell Locked setting together (Sam, Dec 4).
+      Menu("Protection") {
+        Button(viewModel?.isSheetProtected == true ? "Unprotect Sheet…" : "Protect Sheet…") {
+          guard let viewModel else { return }
+          SheetProtectionPresenter.toggle(from: viewModel)
         }
-      }
-      .disabled(rowDepth == 0)
-      Menu("Show Column Levels") {
-        ForEach(Array(1...max(columnDepth + 1, 1)), id: \.self) { level in
-          Button("Level \(level)") { viewModel?.showOutlineLevelButton(level, .columns) }
-        }
-      }
-      .disabled(columnDepth == 0)
-
-      Divider()
-
-      Button("Insert Page Break") { viewModel?.insertPageBreak() }
-        .disabled(viewModel?.canInsertPageBreak != true)
-      Button("Remove Page Break") { viewModel?.removePageBreak() }
-        .disabled(viewModel?.canRemovePageBreak != true)
-      Button("Reset All Page Breaks") { viewModel?.resetAllPageBreaks() }
-        .disabled(viewModel?.hasPageBreaks != true)
-
-      Divider()
-
-      Button(viewModel?.isSheetProtected == true ? "Unprotect Sheet…" : "Protect Sheet…") {
-        guard let viewModel else { return }
-        SheetProtectionPresenter.toggle(from: viewModel)
-      }
-      .disabled(viewModel == nil)
-      Button("Allow Edit Ranges…") {
-        guard let viewModel else { return }
-        RangeProtectionPresenter.editableRanges(from: viewModel)
-      }
-      .disabled(viewModel == nil)
-      Button("Unlock Edit Range…") {
-        guard let viewModel else { return }
-        RangeProtectionPresenter.unlockEditRange(from: viewModel)
-      }
-      .disabled(viewModel?.closedEditableRangesAtSelection.isEmpty != false)
-      Button("Lock Range…") {
-        guard let viewModel else { return }
-        RangeProtectionPresenter.lockRange(from: viewModel)
-      }
-      .disabled(viewModel?.canLockRange != true)
-      Button("Remove Range Lock…") {
-        guard let viewModel else { return }
-        RangeProtectionPresenter.removeRangeLock(from: viewModel)
-      }
-      .disabled(viewModel?.selectedRangeLocks.isEmpty != false)
-
-      Button("Hide Sheet") {
-        guard let viewModel else { return }
-        viewModel.setSheetHidden(true, at: viewModel.workbook.activeSheetIndex)
-      }
-      .disabled(viewModel?.canHideActiveSheet != true)
-      // Right-clicking a tab was the only way back to a hidden sheet.
-      let hiddenSheets = viewModel?.unhideableSheets ?? []
-      Menu("Unhide Sheet") {
-        ForEach(hiddenSheets, id: \.index) { hidden in
-          Button(hidden.name) { viewModel?.setSheetHidden(false, at: hidden.index) }
-        }
-      }
-      .disabled(hiddenSheets.isEmpty)
-
-      Divider()
-
-      Button("Freeze Panes") {
-        guard viewModel?.freezePanesAtSelection() == true else {
-          SpreadsheetGridNSView.presentFreezeRequiresOffsetAlert(axis: .both)
-          return
-        }
-      }
-      .disabled(viewModel == nil)
-      Button {
-        guard viewModel?.freezeRowsAtSelection() == true else {
-          SpreadsheetGridNSView.presentFreezeRequiresOffsetAlert(axis: .rows)
-          return
-        }
-      } label: {
-        Text(viewModel?.freezeRowsTitle ?? "Freeze up to row 1")
-      }
-      .disabled(viewModel == nil)
-      Button {
-        guard viewModel?.freezeColumnsAtSelection() == true else {
-          SpreadsheetGridNSView.presentFreezeRequiresOffsetAlert(axis: .columns)
-          return
-        }
-      } label: {
-        Text(viewModel?.freezeColumnsTitle ?? "Freeze up to column A")
-      }
-      .disabled(viewModel == nil)
-      Button("Unfreeze Panes") { viewModel?.unfreezePanes() }
         .disabled(viewModel == nil)
+        Button("Allow Edit Ranges…") {
+          guard let viewModel else { return }
+          RangeProtectionPresenter.editableRanges(from: viewModel)
+        }
+        .disabled(viewModel == nil)
+        Button("Unlock Edit Range…") {
+          guard let viewModel else { return }
+          RangeProtectionPresenter.unlockEditRange(from: viewModel)
+        }
+        .disabled(viewModel?.closedEditableRangesAtSelection.isEmpty != false)
+        Button("Lock Range…") {
+          guard let viewModel else { return }
+          RangeProtectionPresenter.lockRange(from: viewModel)
+        }
+        .disabled(viewModel?.canLockRange != true)
+        Button("Remove Range Lock…") {
+          guard let viewModel else { return }
+          RangeProtectionPresenter.removeRangeLock(from: viewModel)
+        }
+        .disabled(viewModel?.selectedRangeLocks.isEmpty != false)
 
-      Divider()
-
-      Menu("Merge Cells") {
-        Button("Merge All") { viewModel?.mergeSelection(axis: .all) }
-          .disabled(viewModel?.canMergeSelection != true)
-        Button("Merge Across") { viewModel?.mergeSelection(axis: .horizontal) }
-          .disabled(viewModel?.canMergeHorizontally != true)
-        Button("Merge Vertically") { viewModel?.mergeSelection(axis: .vertical) }
-          .disabled(viewModel?.canMergeVertically != true)
         Divider()
-        Button("Unmerge Cells") { viewModel?.unmergeSelection() }
-          .disabled(viewModel?.canUnmergeSelection != true)
-      }
-      .disabled(viewModel == nil)
 
-      Divider()
-
-      Button("Name Manager…") {
-        guard let viewModel else { return }
-        NameManagerPresenter.present(from: viewModel)
-      }
-      .disabled(viewModel == nil)
-      Button("Define Named Range…") {
-        Self.promptDefineNamedRange(viewModel: viewModel)
+        Toggle(
+          "Locked",
+          isOn: Binding(
+            get: { viewModel?.selectionLocked ?? true },
+            set: { viewModel?.setSelectionLocked($0) })
+        )
+        .disabled(viewModel == nil || viewModel?.isSheetProtected == true)
       }
       .disabled(viewModel == nil)
     }
@@ -219,7 +137,7 @@ struct SpreadsheetStructureCommands: Commands {
         .disabled(viewModel == nil)
 
       Button("Table") { viewModel?.createTable() }
-        .disabled(viewModel?.newTableRange == nil)
+        .disabled(viewModel?.canCreateTable != true)
 
       // Off in Settings › AI: no Formula Help in the menu.
       if settings.usesAppleIntelligence {
@@ -294,6 +212,17 @@ struct SpreadsheetStructureCommands: Commands {
         Button("Clear Print Area") { viewModel?.clearPrintArea() }
           .disabled(viewModel?.printArea == nil)
       }
+
+      // Beside Print Area, where the printed pages are set up (moved from Sheet, Dec 4).
+      Menu("Page Breaks") {
+        Button("Insert Page Break") { viewModel?.insertPageBreak() }
+          .disabled(viewModel?.canInsertPageBreak != true)
+        Button("Remove Page Break") { viewModel?.removePageBreak() }
+          .disabled(viewModel?.canRemovePageBreak != true)
+        Button("Reset All Page Breaks") { viewModel?.resetAllPageBreaks() }
+          .disabled(viewModel?.hasPageBreaks != true)
+      }
+      .disabled(viewModel == nil)
     }
   }
 
@@ -308,21 +237,37 @@ struct SpreadsheetStructureCommands: Commands {
     viewModel.insertImageFromFile(url: url)
   }
 
-  private static func promptDefineNamedRange(viewModel: SpreadsheetViewModel?) {
+  /// Sheet › Rename Sheet…, the same as a tab's Rename.
+  private static func promptRenameSheet(viewModel: SpreadsheetViewModel?) {
     guard let viewModel else { return }
+    let index = viewModel.workbook.activeSheetIndex
+    guard viewModel.workbook.sheets.indices.contains(index) else { return }
     let alert = NSAlert()
-    alert.messageText = "Define Named Range"
-    alert.informativeText =
-      "Name the current selection (\(viewModel.selectionRange.start.a1):\(viewModel.selectionRange.end.a1))."
+    alert.messageText = "Rename Sheet"
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "Define")
+    alert.addButton(withTitle: "Rename")
     alert.addButton(withTitle: "Cancel")
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-    field.placeholderString = "Sales"
+    field.stringValue = viewModel.workbook.sheets[index].name
     alert.accessoryView = field
     alert.window.initialFirstResponder = field
-    let response = alert.runModal()
-    guard response == .alertFirstButtonReturn else { return }
-    viewModel.defineNamedRange(name: field.stringValue)
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    viewModel.renameSheet(at: index, to: field.stringValue)
+  }
+
+  /// Sheet › Delete Sheet…. Deleting a sheet cannot be undone, so it asks first.
+  private static func confirmDeleteSheet(viewModel: SpreadsheetViewModel?) {
+    guard let viewModel else { return }
+    let index = viewModel.workbook.activeSheetIndex
+    guard viewModel.workbook.sheets.indices.contains(index) else { return }
+    let alert = NSAlert()
+    alert.messageText = "Delete “\(viewModel.workbook.sheets[index].name)”?"
+    alert.informativeText = "The sheet and everything on it are removed. This can’t be undone."
+    alert.alertStyle = .warning
+    alert.addButton(withTitle: "Delete")
+    alert.addButton(withTitle: "Cancel")
+    alert.buttons.first?.hasDestructiveAction = true
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    viewModel.deleteSheet(at: index)
   }
 }

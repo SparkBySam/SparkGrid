@@ -33,6 +33,9 @@ extension FormulaEvaluator {
     case "FORMULATEXT": return evalFORMULATEXT(args)
     case "AREAS":
       guard args.count == 1 else { return .error(.value) }
+      if case .call(let name, let items) = args[0], name == FormulaExpr.unionFunction {
+        return items.allSatisfy(Self.isReference) ? .number(Double(items.count)) : .error(.value)
+      }
       return Self.isReference(args[0]) ? .number(1) : .error(.value)
 
     // MARK: Trigonometry

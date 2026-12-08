@@ -42,6 +42,32 @@ extension SpreadsheetViewModel {
     return overlaps ? nil : range
   }
 
+  /// Whether Insert › Table can make a table here: `newTableRange != nil`, answered without
+  /// walking the whole block when one cell is selected on a sheet with no tables: a filled cell
+  /// with a filled cell above or below it (the block has at least two rows), or an empty cell,
+  /// which takes the used range when it lies inside it. Menus and the toolbar ask this on every
+  /// redraw; walking a million-row block took half a second each time.
+  var canCreateTable: Bool {
+    let sheet = activeSheet
+    if selectionRange.isSingleCell, sheet.fileExtras.tables.isEmpty {
+      let seed = selectionAnchor
+      func filled(_ row: Int) -> Bool {
+        row >= 0
+          && !(sheet.cells[CellAddress(row: row, col: seed.col)]?.raw.isEmpty ?? true)
+      }
+      if filled(seed.row) {
+        if filled(seed.row - 1) || filled(seed.row + 1) { return true }
+      } else if seed.row > sheet.maxPopulatedRow || seed.col > sheet.maxPopulatedColumn {
+        // An empty cell takes the used range only when it lies inside it.
+        return false
+      } else if sheet.cells[.origin] != nil {
+        // The used range starts at A1 and holds the cell, so the table is the used range.
+        return sheet.maxPopulatedRow > 0
+      }
+    }
+    return newTableRange != nil
+  }
+
   /// Turns the selection into a table, with its first row as the header.
   func createTable() {
     commitEditIfNeeded()

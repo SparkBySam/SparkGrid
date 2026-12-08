@@ -15,6 +15,11 @@ public nonisolated enum NamedFormulas {
   /// The parsed refers-to of a formula name; nil for a range name or text that does not parse.
   public static func expression(for named: NamedRange) -> FormulaExpr? {
     guard !named.resolvesToRange, let text = named.refersTo else { return nil }
+    return expression(forText: text)
+  }
+
+  /// The parsed refers-to text of a formula name; nil when it does not parse.
+  public static func expression(forText text: String) -> FormulaExpr? {
     var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
     if !trimmed.hasPrefix("=") { trimmed = "=" + trimmed }

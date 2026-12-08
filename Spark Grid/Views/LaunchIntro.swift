@@ -19,8 +19,8 @@ enum LaunchIntro {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
   }
 
-  /// The screen to show at this launch, asked for once; nil when none is due. Records this
-  /// version, so it is not shown again.
+  /// The screen to show at this launch, asked for once; nil when none is due. Records the newest
+  /// version that has opened, so What's New is not shown again for it.
   static func screenForThisLaunch(defaults: UserDefaults = .standard) -> Screen? {
     guard !decided else { return nil }
     decided = true
@@ -36,17 +36,38 @@ enum LaunchIntro {
       environment["XCTestConfigurationFilePath"] == nil
     else { return nil }
     let version = currentVersion
-    defer { defaults.set(version, forKey: lastVersionKey) }
-    if let last = defaults.string(forKey: lastVersionKey) {
-      guard last != version, ReleaseNotes.notes(for: version) != nil else { return nil }
+    let last = defaults.string(forKey: lastVersionKey)
+    // Only ever moves forward. Opening an older copy (the App Store one beside a newer test
+    // build) used to write its own version back, so each copy showed its What's New at every
+    // launch (Sam, Dec 3).
+    if last.map({ isNewer(version, than: $0) }) ?? true {
+      defaults.set(version, forKey: lastVersionKey)
+    }
+    return screen(
+      current: version, lastSeen: last,
+      usedBefore: {
+        // Before 1.7 nothing recorded the version. Someone who has opened files has used it.
+        defaults.object(forKey: "ratingPrompt.firstOpen") != nil
+          || !NSDocumentController.shared.recentDocumentURLs.isEmpty
+      })
+  }
+
+  /// The screen due when `current` opens after `lastSeen`, the newest version opened before
+  /// (nil when none was recorded). What's New only for a newer version that has notes.
+  static func screen(current: String, lastSeen: String?, usedBefore: () -> Bool) -> Screen? {
+    if let lastSeen {
+      guard isNewer(current, than: lastSeen), ReleaseNotes.notes(for: current) != nil else {
+        return nil
+      }
       return .whatsNew
     }
-    // Before 1.7 nothing recorded the version. Someone who has opened files has used it before.
-    let usedBefore =
-      defaults.object(forKey: "ratingPrompt.firstOpen") != nil
-      || !NSDocumentController.shared.recentDocumentURLs.isEmpty
-    if usedBefore { return ReleaseNotes.notes(for: version) == nil ? nil : .whatsNew }
+    if usedBefore() { return ReleaseNotes.notes(for: current) == nil ? nil : .whatsNew }
     return .welcome
+  }
+
+  /// True when `version` is later than `other`, comparing each number: 1.10 is after 1.9.
+  static func isNewer(_ version: String, than other: String) -> Bool {
+    version.compare(other, options: .numeric) == .orderedDescending
   }
 }
 
@@ -65,6 +86,50 @@ enum ReleaseNotes {
   }
 
   static let all: [String: [Item]] = [
+    "1.9": [
+      Item(
+        symbol: "wand.and.stars", title: "Flash Fill",
+        detail:
+          "Type one or two results beside your data and choose Data › Flash Fill (⌘E): "
+          + "Spark Grid fills the rest of the column when the pattern is clear, such as last "
+          + "names, initials or two columns joined."),
+      Item(
+        symbol: "clock.arrow.circlepath", title: "See what changed",
+        detail:
+          "The clock button beside autosave opens earlier versions. Preview one to see every "
+          + "changed cell shaded, step through them, and restore it in one step."),
+      Item(
+        symbol: "snowflake", title: "Freeze, Comment and Zoom in the toolbar",
+        detail:
+          "Freeze rows and columns, add a comment and zoom from the toolbar. Sheet › Duplicate "
+          + "Sheet copies a sheet, and the menus are tidier."),
+      Item(
+        symbol: "doc.text", title: "Big CSV files open fast",
+        detail:
+          "A large CSV shows its first rows at once while the rest loads, uses far less "
+          + "memory, and can be cancelled."),
+      Item(
+        symbol: "accessibility", title: "VoiceOver in the grid",
+        detail:
+          "VoiceOver reads the selected cell's address, what it shows and its formula as you "
+          + "move, and names the sheet tabs and headers."),
+      Item(
+        symbol: "eye", title: "Blue text you can read",
+        detail:
+          "Blue text, such as the Input style's, is shown lighter in dark mode or darker on a "
+          + "dark fill until it reads clearly. Your file keeps its colors."),
+      Item(
+        symbol: "function", title: "More formulas work as in other apps",
+        detail:
+          "SUM((A1:A3,C1:C3)) and other unions, CELL's format and width, ISFORMULA of a range, "
+          + "text lengths counted the same way, and names that are formulas updating when "
+          + "the cells they read change."),
+      Item(
+        symbol: "square.and.arrow.down", title: "Saving keeps every result",
+        detail:
+          "A big workbook saved right after a sort still keeps every formula's result in the "
+          + "file, and every window asks before closing with unsaved changes."),
+    ],
     "1.8": [
       Item(
         symbol: "paintpalette", title: "Cell styles",
@@ -175,7 +240,9 @@ struct WelcomeView: View {
     [
       ReleaseNotes.Item(
         symbol: "doc.on.doc", title: "Opens what you have",
-        detail: ".xlsx, .csv, Numbers and .ods files open as they are; save as .xlsx or .csv."),
+        detail:
+          ".xlsx, .csv, Numbers and .ods files open as they are, even very large CSVs; save as "
+          + ".xlsx, .csv, .ods and more."),
       ReleaseNotes.Item(
         symbol: "function", title: "\(FormulaFunctions.all.count) functions",
         detail: "Formulas work as you expect, with suggestions as you type and click-to-point."),

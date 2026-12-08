@@ -30,6 +30,13 @@ final class SpreadsheetViewModel {
 
   var workbook: Workbook {
     didSet {
+      // While a file is still being read the grid is read-only; a change that got past the
+      // checks is put back, so nothing typed can be lost when the next rows arrive.
+      if isOpeningFile, !suppressEditStamp {
+        workbook = oldValue
+        protectionNotice = Self.openingFileMessage
+        return
+      }
       if !suppressEditStamp {
         editStamp &+= 1
       }
@@ -81,6 +88,8 @@ final class SpreadsheetViewModel {
   @ObservationIgnored var isSyncingSpills = false
   /// Why a pivot table from the file was left as it was, after Refresh PivotTable.
   var pivotNotice: String?
+  /// What Flash Fill did, or why it filled nothing; the window shows it, then clears it.
+  var flashFillNotice: String?
   var editText = ""
   /// The entry a typing suggestion offered (`TypingSuggestion`). Taking it keeps the entry's own
   /// capitals, as other apps do: "we" taken as West is stored as West.
@@ -172,6 +181,8 @@ final class SpreadsheetViewModel {
   @ObservationIgnored var selectionStatsCache: (key: SelectionStatsKey, stats: SelectionStats)?
   /// Duplicates or unique values shaded on the sheet until cleared. Not saved in the file.
   var duplicateHighlight: DuplicateRequest?
+  /// An earlier version shown in this window, with what differs from now shaded. Not saved.
+  var versionPreview: VersionPreview?
   @ObservationIgnored var duplicateScanCache: (key: DuplicateScanKey, scan: DuplicateScan)?
   var conditionalFormatCacheRevision: Int = -1
   /// Settings › Readable text on filled cells when the cache was filled; a change empties it.
@@ -259,7 +270,15 @@ final class SpreadsheetViewModel {
   /// The open sheet is drawn while later sheets are still being read.
   func setAwaitingRemainder(_ awaiting: Bool) {
     formulaEngine.setAwaitingRemainder(awaiting)
+    if isOpeningFile != awaiting { isOpeningFile = awaiting }
   }
+
+  /// True while the window's file is still being read: the grid can be scrolled and selected,
+  /// not changed.
+  private(set) var isOpeningFile = false
+
+  static let openingFileMessage =
+    "The file is still opening. You can change it once all of it is in."
 
   /// Value edits that touch more cells than this repaint the whole grid.
   private static let fullPaintCellCount = 256
@@ -773,7 +792,9 @@ final class SpreadsheetViewModel {
   }
 
   /// ⌘-click a column header to add that column, or to drop it when any of it is highlighted.
-  func commandClickColumn(_ col: Int) {
+  /// True when it was added: a drag from there adds the columns it crosses.
+  @discardableResult
+  func commandClickColumn(_ col: Int) -> Bool {
     commitEditIfNeeded()
     let sheet = activeSheet
     let clampedCol = max(0, min(sheet.effectiveColumnCount - 1, col))
@@ -787,13 +808,14 @@ final class SpreadsheetViewModel {
       start: CellAddress(row: 0, col: clampedCol),
       end: CellAddress(row: max(sheet.effectiveRowCount - 1, deepestRow), col: clampedCol)
     )
-    if isColumnInSelection(clampedCol) {
+    let added = !isColumnInSelection(clampedCol)
+    if !added {
       // Drop every highlighted cell in the column, even inside a larger block.
       // The last highlighted cell stays, as with a single cell.
       let remaining = selectionRanges.flatMap { rangeSplitting($0, without: cut) }
       guard let active = remaining.last else {
         isEditing = false
-        return
+        return false
       }
       selectionRanges = remaining
       selectionAnchor = active.start
@@ -807,10 +829,13 @@ final class SpreadsheetViewModel {
     }
     syncEditTextFromSelection()
     isEditing = false
+    return added
   }
 
   /// ⌘-click a row header to add that row, or to drop it when any of it is highlighted.
-  func commandClickRow(_ row: Int) {
+  /// True when it was added: a drag from there adds the rows it crosses.
+  @discardableResult
+  func commandClickRow(_ row: Int) -> Bool {
     commitEditIfNeeded()
     let sheet = activeSheet
     let clampedRow = max(0, min(sheet.effectiveRowCount - 1, row))
@@ -824,13 +849,14 @@ final class SpreadsheetViewModel {
       start: CellAddress(row: clampedRow, col: 0),
       end: CellAddress(row: clampedRow, col: max(sheet.effectiveColumnCount - 1, widestCol))
     )
-    if isRowInSelection(clampedRow) {
+    let added = !isRowInSelection(clampedRow)
+    if !added {
       // Drop every highlighted cell in the row, even inside a larger block.
       // The last highlighted cell stays, as with a single cell.
       let remaining = selectionRanges.flatMap { rangeSplitting($0, without: cut) }
       guard let active = remaining.last else {
         isEditing = false
-        return
+        return false
       }
       selectionRanges = remaining
       selectionAnchor = active.start
@@ -844,6 +870,42 @@ final class SpreadsheetViewModel {
     }
     syncEditTextFromSelection()
     isEditing = false
+    return added
+  }
+
+  /// ⌘-drag across column headers after a ⌘-click added `anchor`: the block that click added
+  /// becomes every column from `anchor` to `col`, and what was selected before stays.
+  func extendAddedColumns(from anchor: Int, to col: Int) {
+    let sheet = activeSheet
+    let a = max(0, min(sheet.effectiveColumnCount - 1, anchor))
+    let b = max(0, min(sheet.effectiveColumnCount - 1, col))
+    replaceLastSelectionRange(
+      with: CellRange(
+        start: CellAddress(row: 0, col: a),
+        end: CellAddress(row: sheet.effectiveRowCount - 1, col: b)))
+  }
+
+  /// ⌘-drag across row headers after a ⌘-click added `anchor`, as for columns.
+  func extendAddedRows(from anchor: Int, to row: Int) {
+    let sheet = activeSheet
+    let a = max(0, min(sheet.effectiveRowCount - 1, anchor))
+    let b = max(0, min(sheet.effectiveRowCount - 1, row))
+    replaceLastSelectionRange(
+      with: CellRange(
+        start: CellAddress(row: a, col: 0),
+        end: CellAddress(row: b, col: sheet.effectiveColumnCount - 1)))
+  }
+
+  private func replaceLastSelectionRange(with range: CellRange) {
+    if selectionRanges.isEmpty {
+      selectionRanges = [range]
+    } else {
+      selectionRanges[selectionRanges.count - 1] = range
+    }
+    selectionAnchor = range.start
+    selectionEnd = range.end
+    noteSelectionChanged()
+    syncEditTextFromSelection()
   }
 
   /// ⌘A / Edit → Select All: always the entire sheet.
@@ -1217,6 +1279,10 @@ final class SpreadsheetViewModel {
     _ arguments: [String: String],
     incremental: Bool
   ) -> Bool {
+    if isOpeningFile {
+      protectionNotice = Self.openingFileMessage
+      return false
+    }
     if let check = protectionCheck(for: id, arguments),
       !protectionAllows(check.ranges, structural: check.structural, permission: check.permission)
     {
@@ -1696,6 +1762,28 @@ final class SpreadsheetViewModel {
     } else if visibility == .visible {
       selectSheet(at: index)
     }
+  }
+
+  /// Sheet › Duplicate Sheet: a copy just after the sheet, which then shows. Undo takes it away.
+  func duplicateSheet(at index: Int) {
+    commitEditIfNeeded()
+    guard workbook.sheets.indices.contains(index) else { return }
+    let stampBefore = editStamp
+    var next = workbook
+    let outcome = engineCommands.apply(
+      id: "sheet.duplicate", arguments: ["sheet": workbook.sheets[index].name], to: &next)
+    guard outcome.ok else { return }
+    let copyName = engineCommands.lastChange.sheetName
+    guard let copyIndex = next.sheets.firstIndex(where: { $0.name == copyName }) else { return }
+    let copyID = next.sheets[copyIndex].id
+    workbook = next
+    finishWorkbookMutation(stampBefore: stampBefore)
+    selectSheet(at: copyIndex)
+    undoManager?.registerUndo(withTarget: self) { target in
+      guard let at = target.workbook.sheets.firstIndex(where: { $0.id == copyID }) else { return }
+      target.deleteSheet(at: at)
+    }
+    undoManager?.setActionName("Duplicate Sheet")
   }
 
   func renameSheet(at index: Int, to name: String) {
@@ -2287,14 +2375,33 @@ final class SpreadsheetViewModel {
   }
 
   func deleteSelectedColumns() {
-    let range = selectionRange.normalized
-    let sheet = activeSheet
-    let spansFullHeight = range.minRow == 0 && range.maxRow >= sheet.effectiveRowCount - 1
-    if spansFullHeight {
-      deleteColumns(at: range.minCol, count: range.maxCol - range.minCol + 1)
-    } else {
-      deleteColumns(at: selectionAnchor.col, count: 1)
+    // Whole columns, even several picked with ⌘ (B and D, or B:C and F): every one goes, as
+    // rows do. Before, only the last block went (Sam, Dec 3).
+    let axis = selectionAxis
+    guard axis == .column || axis == .sheet else {
+      let range = selectionRange.normalized
+      let spansFullHeight =
+        range.minRow == 0 && range.maxRow >= activeSheet.effectiveRowCount - 1
+      if spansFullHeight {
+        deleteColumns(at: range.minCol, count: range.maxCol - range.minCol + 1)
+      } else {
+        deleteColumns(at: selectionAnchor.col, count: 1)
+      }
+      return
     }
+    let runs = selectedStructureRuns(.column)
+    guard let first = runs.first else { return }
+    if runs.count == 1 {
+      deleteColumns(at: first.start, count: first.count)
+      return
+    }
+    // Rightmost columns first so earlier indexes stay put. One undo for the set.
+    undoManager?.beginUndoGrouping()
+    for run in runs.reversed() {
+      deleteColumns(at: run.start, count: run.count)
+    }
+    undoManager?.endUndoGrouping()
+    undoManager?.setActionName("Delete Columns")
   }
 
   /// Menu title for freezing every row through the bottom of the selection.
@@ -2353,6 +2460,22 @@ final class SpreadsheetViewModel {
     let cols = freezeThroughColumn + 1
     guard cols > 0 else { return false }
     return applyFreeze(rows: activeSheet.frozenRows, cols: cols)
+  }
+
+  /// View › Freeze Top Row and the toolbar's Freeze: row 1 stays, nothing else does.
+  func freezeTopRow() {
+    commitEditIfNeeded()
+    applyFreeze(rows: 1, cols: 0)
+  }
+
+  /// View › Freeze First Column and the toolbar's Freeze: column A stays, nothing else does.
+  func freezeFirstColumn() {
+    commitEditIfNeeded()
+    applyFreeze(rows: 0, cols: 1)
+  }
+
+  var hasFrozenPanes: Bool {
+    activeSheet.frozenRows > 0 || activeSheet.frozenColumns > 0
   }
 
   func unfreezePanes() {

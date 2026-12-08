@@ -59,6 +59,9 @@ public nonisolated indirect enum FormulaExpr: Equatable, Hashable {
   public static let rangeOperatorFunction = "SG.RANGE"
   /// `X Y`, two references with a space between: the cells they share.
   public static let intersectionFunction = "SG.INTERSECT"
+  /// `(A1:A3,C1:C3)`, references joined by commas inside brackets: every cell of each, as one
+  /// argument (SUM, COUNT, MAX, AREAS and the like).
+  public static let unionFunction = "SG.UNION"
   /// `LAMBDA(x,x*3)(7)`, a LAMBDA given its values where it is written: the LAMBDA, then the
   /// values.
   public static let lambdaCallFunction = "SG.CALL"

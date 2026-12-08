@@ -254,6 +254,16 @@ private struct GeneralSettingsTab: View {
   @Bindable var settings: AppSettings
 
   var body: some View {
+    // Scrolls: the tab has grown past the window's height, and the bottom rows were cut off
+    // with no way to reach them (Sam, Dec 3).
+    ScrollView {
+      content
+        .padding(20)
+    }
+    .frame(height: 600, alignment: .top)
+  }
+
+  private var content: some View {
     VStack(alignment: .leading, spacing: 12) {
       SparkDialogSection(title: "Appearance")
       SparkDialogGroup {
@@ -273,7 +283,8 @@ private struct GeneralSettingsTab: View {
           SparkInfoButton(
             title: "Readable text on filled cells",
             text: "On: text with no color of its own turns light or dark so it can be read on "
-              + "the cell's fill, in dark mode and on conditional formatting colors. Off: text "
+              + "the cell's fill, in dark mode and on conditional formatting colors, and blue "
+              + "text, such as the Input style's, is shown lighter or darker until it reads. Off: text "
               + "keeps its own color, as other spreadsheet apps show it, so it can be hard to "
               + "read on some fills. Only the screen changes; your files don't.")
           toggle($settings.readableTextOnFills)
@@ -371,10 +382,8 @@ private struct GeneralSettingsTab: View {
       .font(.system(size: 11))
       .foregroundStyle(SparkStyle.secondaryLabel)
       .fixedSize(horizontal: false, vertical: true)
-      Spacer(minLength: 0)
     }
-    .padding(20)
-    .frame(height: 600, alignment: .top)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func toggle(_ binding: Binding<Bool>) -> some View {

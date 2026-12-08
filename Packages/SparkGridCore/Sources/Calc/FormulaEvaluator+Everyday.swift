@@ -276,11 +276,11 @@ extension FormulaEvaluator {
     if startNumber < 1 || countNumber < 0 { return .error(.value) }
     let startIndex = Int(startNumber.rounded(.towardZero))
     let length = Int(countNumber.rounded(.towardZero))
-    let chars = Array(text.asString)
+    let units = Array(text.asString.utf16)
     let offset = startIndex - 1
-    if offset >= chars.count || length == 0 { return .string("") }
-    let end = min(chars.count, offset + length)
-    return .string(String(chars[offset..<end]))
+    if offset >= units.count || length == 0 { return .string("") }
+    let end = offset + min(units.count - offset, length)
+    return .string(Self.excelText(units[offset..<end]))
   }
 
   public func evalSUBSTITUTE(_ args: [FormulaExpr]) -> CellValue {

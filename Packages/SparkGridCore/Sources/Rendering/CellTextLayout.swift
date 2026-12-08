@@ -4,6 +4,7 @@ import Foundation
 import GridCore
 import Model
 import NumberFormat
+
 #if canImport(AppKit)
   import AppKit
 #else
@@ -206,7 +207,10 @@ public enum CellTextLayout {
   ) -> [Int: CGFloat] {
     var required: [Int: CGFloat] = [:]
     for (address, cell) in sheet.cells {
-      guard let format = cell.format, format.textDisplay == .wrap else { continue }
+      // Looked at through the shared object first: copying every cell's format out just to read
+      // one field took a third of a second on a sheet of ten million cells.
+      guard let shared = cell.sharedFormat, shared.value.textDisplay == .wrap else { continue }
+      let format = shared.value
       if sheet.isCoveredByMerge(address) { continue }
       let text = displayText(address)
       guard !text.isEmpty else { continue }

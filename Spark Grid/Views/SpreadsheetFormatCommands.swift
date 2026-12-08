@@ -28,13 +28,6 @@ struct SpreadsheetFormatCommands: Commands {
         .disabled(viewModel == nil)
       Button("Clear Formats") { viewModel?.clearFormats() }
         .disabled(viewModel == nil)
-      Toggle(
-        "Locked",
-        isOn: Binding(
-          get: { viewModel?.selectionLocked ?? true },
-          set: { viewModel?.setSelectionLocked($0) })
-      )
-      .disabled(viewModel == nil || viewModel?.isSheetProtected == true)
 
       Divider()
 
@@ -53,6 +46,20 @@ struct SpreadsheetFormatCommands: Commands {
         Button("Overflow") { viewModel?.setTextDisplay(.overflow) }
         Button("Wrap") { viewModel?.setTextDisplay(.wrap) }
         Button("Clip") { viewModel?.setTextDisplay(.clip) }
+      }
+      .disabled(viewModel == nil)
+
+      // Beside Align, as the toolbar has Merge beside Layout (moved from Sheet, Dec 4).
+      Menu("Merge Cells") {
+        Button("Merge All") { viewModel?.mergeSelection(axis: .all) }
+          .disabled(viewModel?.canMergeSelection != true)
+        Button("Merge Across") { viewModel?.mergeSelection(axis: .horizontal) }
+          .disabled(viewModel?.canMergeHorizontally != true)
+        Button("Merge Vertically") { viewModel?.mergeSelection(axis: .vertical) }
+          .disabled(viewModel?.canMergeVertically != true)
+        Divider()
+        Button("Unmerge Cells") { viewModel?.unmergeSelection() }
+          .disabled(viewModel?.canUnmergeSelection != true)
       }
       .disabled(viewModel == nil)
 

@@ -1416,6 +1416,13 @@ public final class FormulaEngine {
     evaluator.sheetNames = { [weak self] in
       self?.workbook.sheets.map(\.name) ?? [sheet.name]
     }
+    evaluator.cellFacts = { [weak self] name, address in
+      let owner =
+        name.caseInsensitiveCompare(sheet.name) == .orderedSame
+        ? sheet
+        : self?.workbook.sheets.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+      return owner.map { CellFacts.read(from: $0, at: address) }
+    }
   }
 
   private func spillBlocked(on name: String, at address: CellAddress, current sheet: Sheet)
