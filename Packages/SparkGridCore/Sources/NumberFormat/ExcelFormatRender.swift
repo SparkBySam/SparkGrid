@@ -14,7 +14,11 @@ extension ExcelFormatCode {
     case invalid
   }
 
-  public static func render(_ value: Double, code: String, fractionDigits: Int?) -> Outcome {
+  /// `marks` are the decimal mark and thousands separator: `.standard` for TEXT and files, the
+  /// region's for what the grid shows.
+  public static func render(
+    _ value: Double, code: String, fractionDigits: Int?, marks: NumberMarks = .standard
+  ) -> Outcome {
     let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.isEmpty || trimmed.caseInsensitiveCompare("General") == .orderedSame {
       return .general
@@ -24,13 +28,13 @@ extension ExcelFormatCode {
     let (section, signed) = choose(sections, for: value)
     if section.body.isEmpty { return .text("") }
     if isTextPlaceholder(section.body) {
-      return .text(CellValue.number(value).displayString)
+      return .text(marks.localizedPlainNumber(CellValue.number(value).displayString))
     }
     let shown = signed ? value : abs(value)
     if isDateSection(section.body) {
       return renderDate(shown, body: section.body)
     }
-    return renderNumber(shown, body: section.body, fractionDigits: fractionDigits)
+    return renderNumber(shown, body: section.body, fractionDigits: fractionDigits, marks: marks)
   }
 
   // MARK: - Sections and conditions
@@ -67,7 +71,7 @@ extension ExcelFormatCode {
         if ["h", "hh", "m", "mm", "s", "ss"].contains(lower) {
           body += "[" + lower + "]"
         } else if inside.hasPrefix("$") {
-          let symbol = inside.dropFirst().split(separator: "-", maxSplits: 1).first ?? ""
+          let symbol = ExcelFormatCode.localeTagSymbol(inside)
           if !symbol.isEmpty { body += "\"" + symbol + "\"" }
         } else if let parsed = parseCondition(inside) {
           condition = parsed
@@ -224,12 +228,14 @@ extension ExcelFormatCode {
     return tokens
   }
 
-  static func renderNumber(_ value: Double, body: String, fractionDigits: Int?) -> Outcome {
+  static func renderNumber(
+    _ value: Double, body: String, fractionDigits: Int?, marks: NumberMarks = .standard
+  ) -> Outcome {
     let tokens = tokenize(body)
     let negative = value < 0
     let magnitude = abs(value)
     if tokens.contains(.general) {
-      let general = CellValue.number(magnitude).displayString
+      let general = marks.localizedPlainNumber(CellValue.number(magnitude).displayString)
       let text = tokens.map { token -> String in
         switch token {
         case .literal(let s): return s
@@ -245,13 +251,15 @@ extension ExcelFormatCode {
         tokens.map { if case .literal(let s) = $0 { return s } else { return "" } }.joined())
     }
     if tokens.contains(where: { if case .exponent = $0 { return true } else { return false } }) {
-      return .text(renderScientific(magnitude, negative: negative, tokens: tokens))
+      return .text(renderScientific(magnitude, negative: negative, tokens: tokens, marks: marks))
     }
     if let fraction = renderFraction(magnitude, negative: negative, tokens: tokens) {
       return fraction
     }
     return .text(
-      renderFixed(magnitude, negative: negative, tokens: tokens, fractionDigits: fractionDigits))
+      renderFixed(
+        magnitude, negative: negative, tokens: tokens, fractionDigits: fractionDigits, marks: marks)
+    )
   }
 
   /// `value` rounded half away from zero on its 15-digit decimal, as whole and decimal digits.
@@ -274,7 +282,9 @@ extension ExcelFormatCode {
 
   /// Places `digits` into integer placeholders right to left; digits left over go before the
   /// first. An unfilled `0` shows 0, `?` a space, `#` nothing.
-  private static func fillWhole(_ digits: String, tokens: [Token], group: Bool) -> String {
+  private static func fillWhole(
+    _ digits: String, tokens: [Token], group: Bool, grouping: String = ","
+  ) -> String {
     var pending = Array(digits == "0" ? "" : digits)
     let placeholders = tokens.filter { if case .digit = $0 { return true } else { return false } }
     var out: [String] = []
@@ -311,14 +321,15 @@ extension ExcelFormatCode {
     let tail = rest.dropFirst(run.count)
     var groupedRun = ""
     for (i, ch) in run.reversed().enumerated() {
-      if i > 0, i % 3 == 0 { groupedRun.append(",") }
+      if i > 0, i % 3 == 0 { groupedRun += String(grouping.reversed()) }
       groupedRun.append(ch)
     }
     return String(leading) + String(groupedRun.reversed()) + String(tail)
   }
 
   private static func renderFixed(
-    _ magnitude: Double, negative: Bool, tokens: [Token], fractionDigits: Int?
+    _ magnitude: Double, negative: Bool, tokens: [Token], fractionDigits: Int?,
+    marks: NumberMarks = .standard
   ) -> String {
     let pointIndex = tokens.firstIndex(of: .point)
     var wholeTokens = Array(tokens[..<(pointIndex ?? tokens.endIndex)])
@@ -368,11 +379,11 @@ extension ExcelFormatCode {
       if case .digit = $0 { return true } else { return false }
     }.count
     let digits = roundedDigits(scaled, decimals: decimalPlaces)
-    var text = fillWhole(digits.whole, tokens: wholeTokens, group: group)
+    var text = fillWhole(digits.whole, tokens: wholeTokens, group: group, grouping: marks.grouping)
     // The toolbar's decimal places decide whether there is a point at all.
     let showPoint = fractionDigits.map { $0 > 0 } ?? (pointIndex != nil)
     if showPoint {
-      text += "."
+      text += marks.decimal
       let fraction = Array(digits.fraction)
       // Zeros at the end show for `0`, as a space for `?`, and not at all for `#`.
       let lastNonZero = fraction.lastIndex(where: { $0 != "0" }) ?? -1
@@ -398,9 +409,9 @@ extension ExcelFormatCode {
     return text
   }
 
-  private static func renderScientific(_ magnitude: Double, negative: Bool, tokens: [Token])
-    -> String
-  {
+  private static func renderScientific(
+    _ magnitude: Double, negative: Bool, tokens: [Token], marks: NumberMarks = .standard
+  ) -> String {
     guard
       let e = tokens.firstIndex(where: {
         if case .exponent = $0 { return true } else { return false }
@@ -454,7 +465,7 @@ extension ExcelFormatCode {
     if wholeText.isEmpty, wholePlaces > 0 { wholeText = "0" }
     var text = wholeText
     if pointIndex != nil {
-      text += "."
+      text += marks.decimal
       var position = 0
       let fraction = Array(digits.fraction)
       for token in fractionTokens {

@@ -235,8 +235,10 @@ final class WorkbookDocument: ReferenceFileDocument {
   /// `sheet.charts`; charts from other apps' files count from 0.
   static let nativeChartBase = 100_000
 
-  var chartPlacements: [ChartPlacement] {
-    let sheet = workbook.activeSheet
+  var chartPlacements: [ChartPlacement] { chartPlacements(on: workbook.activeSheet) }
+
+  /// The charts on `sheet`, for printing a sheet that isn't in front too.
+  func chartPlacements(on sheet: Sheet) -> [ChartPlacement] {
     let foreign = sheet.fileExtras.foreignCharts.enumerated().compactMap {
       index, part -> ChartPlacement? in
       guard let from = part.from, let chart = readChart(part.chartXML) else { return nil }
@@ -296,11 +298,7 @@ final class WorkbookDocument: ReferenceFileDocument {
         switch format.numberFormat {
         case .percent: return .percent
         case .currency:
-          let code = format.formatCode ?? ""
-          for symbol in ["€", "£", "¥"] where code.contains(symbol) {
-            return .currency(symbol: symbol)
-          }
-          return .currency(symbol: "$")
+          return .currency(CurrencyChoice.detect(in: format.formatCode ?? "") ?? .dollar)
         default: return .plain
         }
       })
@@ -323,7 +321,7 @@ final class WorkbookDocument: ReferenceFileDocument {
 
   /// What editing a cell starts with: its formula, or its value as typed.
   func editText(at address: CellAddress) -> String {
-    workbook.activeSheet.cell(at: address).editableText
+    workbook.activeSheet.cell(at: address).shownEditableText
   }
 
   // MARK: - Changes
@@ -340,9 +338,12 @@ final class WorkbookDocument: ReferenceFileDocument {
 
   /// Types `raw` into a cell, as Return does on the Mac. Undo puts the cell back.
   @discardableResult
-  func setCell(_ raw: String, at address: CellAddress, undoManager: UndoManager?) -> Bool {
-    let current = workbook.activeSheet.cell(at: address).editableText
-    guard raw != current else { return false }
+  func setCell(_ typed: String, at address: CellAddress, undoManager: UndoManager?) -> Bool {
+    let cell = workbook.activeSheet.cell(at: address)
+    guard typed != cell.editableText, typed != cell.shownEditableText else { return false }
+    // `1 234,50` typed on an iPad set to France is stored as 1234.5 (`NumberMarks`).
+    let raw = NumberMarks.display.standardizedEntry(typed)
+    guard raw != cell.editableText else { return false }
     guard refusal([single(address)]) == nil else { return false }
     let done = run(
       "cell.set",
@@ -364,21 +365,21 @@ final class WorkbookDocument: ReferenceFileDocument {
     var sheet = copy.activeSheet
     var changed: [CellAddress] = []
     for range in ranges {
-    for address in Self.populatedAddresses(in: range, of: sheet) {
-      var cell = sheet.cell(at: address)
-      guard !cell.raw.isEmpty else { continue }
-      cell.raw = ""
-      cell.importedFormulaResult = nil
-      cell.importedFormulaValueType = nil
-      cell.isText = nil
-      sheet.setCell(cell, at: address)
-      changed.append(address)
-    }
+      for address in Self.populatedAddresses(in: range, of: sheet) {
+        var cell = sheet.cell(at: address)
+        guard !cell.raw.isEmpty else { continue }
+        cell.raw = ""
+        cell.importedFormulaResult = nil
+        cell.importedFormulaValueType = nil
+        cell.isText = nil
+        sheet.setCell(cell, at: address)
+        changed.append(address)
+      }
     }
     guard !changed.isEmpty else { return }
     copy.activeSheet = sheet
     replace(with: copy, changed: changed, undoManager: undoManager)
-    undoManager?.setActionName("Clear")
+    undoManager?.setActionName(String(localized: "Clear"))
   }
 
   /// Pastes tab-separated rows with their top-left at `anchor`. Text copied in Spark Grid keeps
@@ -430,7 +431,7 @@ final class WorkbookDocument: ReferenceFileDocument {
       copy.activeSheet = sheet
     }
     replace(with: copy, changed: changed, undoManager: undoManager)
-    undoManager?.setActionName("Paste")
+    undoManager?.setActionName(String(localized: "Paste"))
     return CellRange(
       start: anchor,
       end: CellAddress(row: anchor.row + rows.count - 1, col: anchor.col + cols - 1))
@@ -456,6 +457,30 @@ final class WorkbookDocument: ReferenceFileDocument {
       lines.append(fields.joined(separator: "\t"))
     }
     return lines.joined(separator: "\n")
+  }
+
+  /// The copied cells as an HTML table of what they show, so Mail, Notes, Pages and Keynote
+  /// paste a table, as on the Mac (1.10 bug hunt round two, P1). Nil for a huge copy.
+  func copiedTable(_ range: CellRange) -> String? {
+    let n = clippedForCopy(range)
+    guard (n.maxRow - n.minRow + 1) * (n.maxCol - n.minCol + 1) <= HTMLExporter.clipboardMaxCells
+    else { return nil }
+    let sheet = workbook.activeSheet
+    var results: [CellAddress: CellValue] = [:]
+    for row in n.minRow...n.maxRow {
+      for col in n.minCol...n.maxCol {
+        let address = CellAddress(row: row, col: col)
+        guard let cell = sheet.cells[address], FormulaSyntax.isFormula(cell.raw) else { continue }
+        results[address] = value(at: address)
+      }
+    }
+    let filtered = sheet.fileExtras.filteredRows
+    return HTMLExporter.clipboardTable(
+      workbook, sheet: workbook.activeSheetIndex,
+      range: CellRange(
+        start: CellAddress(row: n.minRow, col: n.minCol),
+        end: CellAddress(row: n.maxRow, col: n.maxCol)),
+      results: results, skippingRow: { filtered.contains($0) })
   }
 
   /// The copied block for Spark Grid's own pasteboard types, the same as the Mac's
@@ -593,7 +618,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     }
     copy.activeSheet = sheet
     replace(with: copy, changed: nil, undoManager: undoManager)
-    undoManager?.setActionName("Merge Cells")
+    undoManager?.setActionName(String(localized: "Merge Cells"))
   }
 
   /// Formulas in the range become the values they show; one Undo step.
@@ -616,7 +641,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     guard !changed.isEmpty else { return }
     copy.activeSheet = sheet
     replace(with: copy, changed: changed, undoManager: undoManager)
-    undoManager?.setActionName("Convert to Values")
+    undoManager?.setActionName(String(localized: "Convert to Values"))
   }
 
   /// Clear All: contents and formats; Clear Formats: formats only (keeps whether cells are
@@ -634,7 +659,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     clear(ranges, undoManager: undoManager)
     clearFormats(ranges, undoManager: undoManager)
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Clear All")
+    undoManager?.setActionName(String(localized: "Clear All"))
   }
 
   /// A cell, range or name typed into Go To: `B12`, `A1:C9`, `Sales!B2`, or a defined name.
@@ -680,7 +705,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     guard sheet.mergedRanges.count != before else { return }
     copy.activeSheet = sheet
     replace(with: copy, changed: nil, undoManager: undoManager)
-    undoManager?.setActionName("Unmerge Cells")
+    undoManager?.setActionName(String(localized: "Unmerge Cells"))
   }
 
   /// Whether any merge touches a range.
@@ -834,6 +859,17 @@ final class WorkbookDocument: ReferenceFileDocument {
       undoManager: undoManager)
   }
 
+  /// Shows or hides the sheet's gridlines, as the Mac's View > Gridlines; saved with the sheet
+  /// (1.10 bug hunt round two, X2).
+  func toggleGridlines(undoManager: UndoManager?) {
+    var copy = workbook
+    let hides = !copy.activeSheet.fileExtras.hidesGridlines
+    copy.sheets[copy.activeSheetIndex].fileExtras.hidesGridlines = hides
+    replaceLayout(
+      with: copy, actionName: hides ? "Hide Gridlines" : "Show Gridlines",
+      undoManager: undoManager)
+  }
+
   /// A change to sizes or freezing: no value changes, so nothing is worked out again. Undo
   /// puts back the layout from before the gesture started, not each step of a drag.
   private var layoutBeforeDrag: Workbook?
@@ -894,7 +930,8 @@ final class WorkbookDocument: ReferenceFileDocument {
       guard
         let entry = FindReplace.newEntry(
           raw: cell.raw, display: displayText(at: address), query: query,
-          replacement: replacement, options: options),
+          replacement: replacement, options: options,
+          plainAmount: cell.format?.showsPlainAmount ?? true),
         entry != cell.editableText,
         refusal([single(address)]) == nil,
         commands.apply(
@@ -912,6 +949,7 @@ final class WorkbookDocument: ReferenceFileDocument {
   }
 
   /// Sum, average and count of the numbers in a range, as the Mac's status bar shows them.
+  /// Dates are counted as cells, not added.
   struct SelectionNumbers: Equatable {
     var sum = 0.0
     var count = 0
@@ -928,7 +966,10 @@ final class WorkbookDocument: ReferenceFileDocument {
         address.col <= n.maxCol
       else { continue }
       result.count += 1
-      if case .number(let number) = value(at: address), !(cell.isText ?? false) {
+      // A date is a number underneath, but adding dates means nothing (1.10 bug hunt).
+      if case .number(let number) = value(at: address), !(cell.isText ?? false),
+        !(cell.format?.showsDate ?? false)
+      {
         result.sum += number
         result.numbers += 1
       }
@@ -957,7 +998,10 @@ final class WorkbookDocument: ReferenceFileDocument {
     for range in ranges {
       if let lock = extras.rangeLocks.first(where: { $0.intersects(range) }) {
         return refuse(
-          "\(lock.name) is locked. To change it, choose Sheet > Protection > Remove Range Lock.")
+          String(
+            localized:
+              "\(lock.name) is locked. To change it, choose Sheet > Protection > Remove Range Lock."
+          ))
       }
     }
     guard isSheetProtected else { return nil }
@@ -988,13 +1032,20 @@ final class WorkbookDocument: ReferenceFileDocument {
       if allUnlocked { return nil }
       if let needsPassword {
         return refuse(
-          "\(needsPassword.name) needs its password. Choose Sheet > Protection > Unlock Edit Range."
+          String(
+            localized:
+              "\(needsPassword.name) needs its password. Choose Sheet > Protection > Unlock Edit Range."
+          )
         )
       }
-      return refuse("The cell is on a protected sheet. To change it, unprotect the sheet.")
+      return refuse(
+        String(localized: "The cell is on a protected sheet. To change it, unprotect the sheet."))
     }
     return refuse(
-      "The sheet is protected. To change its rows, columns or formatting, unprotect the sheet.")
+      String(
+        localized:
+          "The sheet is protected. To change its rows, columns or formatting, unprotect the sheet.")
+    )
   }
 
   private func refuse(_ message: String) -> String {
@@ -1013,7 +1064,7 @@ final class WorkbookDocument: ReferenceFileDocument {
       password: password, allowing: allowing)
     copy.activeSheet = sheet
     replace(with: copy, changed: [], undoManager: undoManager)
-    undoManager?.setActionName("Protect Sheet")
+    undoManager?.setActionName(String(localized: "Protect Sheet"))
   }
 
   /// Whether the cells in `range` are locked (the default for every cell); nil when mixed.
@@ -1043,7 +1094,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     sheet.fileExtras.protectionXML = nil
     copy.activeSheet = sheet
     replace(with: copy, changed: [], undoManager: undoManager)
-    undoManager?.setActionName("Unprotect Sheet")
+    undoManager?.setActionName(String(localized: "Unprotect Sheet"))
     return true
   }
 
@@ -1275,7 +1326,7 @@ final class WorkbookDocument: ReferenceFileDocument {
       for col in t.minCol...t.maxCol { changed.append(CellAddress(row: row, col: col)) }
     }
     replace(with: copy, changed: changed, undoManager: undoManager)
-    undoManager?.setActionName("Fill")
+    undoManager?.setActionName(String(localized: "Fill"))
     return target
   }
 
@@ -1286,7 +1337,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     let text = cells.rows.map { $0.map { Self.tsvField($0.value) }.joined(separator: "\t") }
       .joined(separator: "\n")
     let pasted = paste(text, at: anchor, copiedFrom: nil, undoManager: undoManager)
-    undoManager?.setActionName("Paste Values")
+    undoManager?.setActionName(String(localized: "Paste Values"))
     return pasted
   }
 
@@ -1342,7 +1393,7 @@ final class WorkbookDocument: ReferenceFileDocument {
     // Already moved, so pasted where it lands with no further shift.
     let pasted = paste(
       text, at: anchor, copiedFrom: anchor, formats: formats, undoManager: undoManager)
-    undoManager?.setActionName("Paste Transposed")
+    undoManager?.setActionName(String(localized: "Paste Transposed"))
     return pasted
   }
 
@@ -1477,7 +1528,7 @@ final class WorkbookDocument: ReferenceFileDocument {
       deleteRows(at: run.lowerBound, count: run.count, undoManager: undoManager)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Delete Rows")
+    undoManager?.setActionName(String(localized: "Delete Rows"))
   }
 
   func insertColumns(at index: Int, count: Int, undoManager: UndoManager?) {

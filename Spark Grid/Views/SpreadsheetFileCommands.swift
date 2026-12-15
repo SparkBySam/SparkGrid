@@ -7,6 +7,15 @@ struct SpreadsheetFileCommands: Commands {
   /// The front workbook window's document. Nil when no workbook window is in front.
   @FocusedValue(\.documentStore) private var store: SpreadsheetDocumentStore?
   @Bindable private var settings = AppSettings.shared
+  @Environment(\.openWindow) private var openWindow
+
+  /// Gives `WorkbookWindows` a way to open windows when no workbook window has given it one: the
+  /// app opened hidden (at login) has none, and New Spreadsheet did nothing (1.10 bug hunt).
+  private func canOpenWindows() {
+    if WorkbookWindows.shared.openWindow == nil {
+      WorkbookWindows.shared.openWindow = openWindow
+    }
+  }
 
   /// The front workbook's title-bar document, when its workbook has a file.
   private var titleDocument: WorkbookTitleDocument? {
@@ -19,11 +28,13 @@ struct SpreadsheetFileCommands: Commands {
     CommandGroup(replacing: .newItem) {
       // A new workbook opens in a new window, as other Mac apps do.
       Button("New Spreadsheet") {
+        canOpenWindows()
         WorkbookWindows.shared.newWindow(.blank)
       }
       .hotkey(.newWorkbook, settings)
 
       Button("New from Template…") {
+        canOpenWindows()
         if let store, !store.showsStartScreen, store.fileURL == nil, store.importedName == nil,
           !store.isDirty, store.document.workbook.isEffectivelyEmpty
         {
@@ -39,6 +50,7 @@ struct SpreadsheetFileCommands: Commands {
 
     CommandGroup(after: .newItem) {
       Button("Open…") {
+        canOpenWindows()
         SpreadsheetOpenPanel.run(preferring: store)
       }
       .hotkey(.open, settings)
@@ -92,9 +104,10 @@ struct SpreadsheetFileCommands: Commands {
       .spreadsheetML, .openDocumentSpreadsheet, .commaSeparatedText, .tabSeparatedText, .html,
     ]
     panel.message =
-      "Excel Workbook (.xlsx) and OpenDocument (.ods) keep all sheets. CSV and tab-separated text "
-      + "keep the active sheet. A web page (.html) shows every sheet as it looks; the window "
-      + "keeps its own file."
+      String(
+        localized:
+          "Excel Workbook (.xlsx) and OpenDocument (.ods) keep all sheets. CSV and tab-separated text keep the active sheet. A web page (.html) shows every sheet as it looks; the window keeps its own file."
+      )
     let baseName =
       store.fileURL?.deletingPathExtension().lastPathComponent
       ?? store.document.workbook.activeSheet.name
@@ -154,12 +167,15 @@ struct SpreadsheetFileCommands: Commands {
   private func confirmCSVOnly(_ store: SpreadsheetDocumentStore) -> Bool {
     let sheetName = store.document.workbook.activeSheet.name
     let alert = NSAlert()
-    alert.messageText = "Save Active Sheet Only?"
+    alert.messageText = String(localized: "Save Active Sheet Only?")
     alert.informativeText =
-      "CSV files contain one sheet. Only \"\(sheetName)\" will be saved; other sheets in this workbook won't be included."
+      String(
+        localized:
+          "CSV files contain one sheet. Only \"\(sheetName)\" will be saved; other sheets in this workbook won't be included."
+      )
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "Save")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Save"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     return alert.runModal() == .alertFirstButtonReturn
   }
 }

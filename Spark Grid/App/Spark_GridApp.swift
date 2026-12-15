@@ -15,6 +15,8 @@ struct Spark_GridApp: App {
     // Windows are not restored at launch: a restored window could not reopen its file, which the
     // sandbox lets Spark Grid open only when it is chosen again, so it would come back empty.
     UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
+    // Numbers shown with the region's marks (`1 234,50` in France) unless Settings says otherwise.
+    RegionalNumbers.start()
     if ProcessInfo.processInfo.environment["SPARK_GRID_BENCHMARK"] == "1" {
       PerformanceBenchmark.run()
     }

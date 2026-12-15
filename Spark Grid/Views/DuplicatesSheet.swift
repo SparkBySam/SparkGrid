@@ -15,8 +15,8 @@ struct DuplicatesSheet: View {
   var body: some View {
     SparkDialog(
       title: "Duplicates",
-      subtitle: subtitle,
-      primaryTitle: primaryTitle,
+      subtitle: "\(subtitle)",
+      primaryTitle: "\(primaryTitle)",
       primaryDisabled: primaryDisabled,
       onCancel: close,
       onPrimary: primary,
@@ -54,7 +54,10 @@ struct DuplicatesSheet: View {
         SparkDialogRow(label: "Find") {
           SparkSegmentedPicker(
             selection: $unique,
-            options: [(false, "Repeated rows"), (true, "Rows that appear once")]
+            options: [
+              (false, String(localized: "Repeated rows")),
+              (true, String(localized: "Rows that appear once")),
+            ]
           )
           .frame(width: 280)
         }
@@ -155,13 +158,15 @@ struct DuplicatesSheet: View {
   }
 
   private var subtitle: String {
-    "Compared ignoring capitals and extra spaces. Rows a filter hides are left out."
+    String(
+      localized: "Compared ignoring capitals and extra spaces. Rows a filter hides are left out.")
   }
 
   private var primaryTitle: String {
-    if unique { return "Highlight" }
+    if unique { return String(localized: "Highlight") }
     let count = scan?.repeatRows.count ?? 0
-    return count == 0 ? "Remove" : "Remove \(count) \(count == 1 ? "Row" : "Rows")"
+    if count == 1 { return String(localized: "Remove 1 Row") }
+    return count == 0 ? String(localized: "Remove") : String(localized: "Remove \(count) Rows")
   }
 
   private var primaryDisabled: Bool {
@@ -170,23 +175,29 @@ struct DuplicatesSheet: View {
   }
 
   private var summaryTitle: String {
-    guard let scan else { return "Choose at least one column" }
+    guard let scan else { return String(localized: "Choose at least one column") }
     if unique {
       let count = scan.uniqueRows.count
       return count == 0
-        ? "Every row repeats" : "\(count) \(count == 1 ? "row appears" : "rows appear") once"
+        ? String(localized: "Every row repeats")
+        : "\(count) \(count == 1 ? String(localized: "row appears") : String(localized: "rows appear")) once"
     }
-    guard !scan.groups.isEmpty else { return "No repeated rows" }
+    guard !scan.groups.isEmpty else { return String(localized: "No repeated rows") }
     let groups = scan.groups.count
-    return "\(scan.duplicateRowCount) rows repeat, in \(groups) \(groups == 1 ? "group" : "groups")"
+    return String(
+      localized:
+        "\(scan.duplicateRowCount) rows repeat, in \(groups) \(groups == 1 ? String(localized: "group") : String(localized: "groups"))"
+    )
   }
 
   private var summaryDetail: String? {
     guard let scan, !unique, !scan.groups.isEmpty else { return nil }
     let removed = scan.repeatRows.count
     return
-      "Remove keeps the first row of each group and deletes the other \(removed), moving the rows "
-      + "below up. Undo puts them back."
+      String(
+        localized:
+          "Remove keeps the first row of each group and deletes the other \(removed), moving the rows below up. Undo puts them back."
+      )
   }
 
   /// `Rows 4, 9, 12: Acme · East`
@@ -197,14 +208,16 @@ struct DuplicatesSheet: View {
     }
     let shown = rows.prefix(6).map { String($0 + 1) }.joined(separator: ", ")
     let more = rows.count > 6 ? "…" : ""
-    return "Rows \(shown)\(more): \(values.joined(separator: " · "))"
+    return String(localized: "Rows \(shown)\(more): \(values.joined(separator: " · "))")
   }
 
   private func columnName(_ col: Int) -> String {
-    guard let range, hasHeader else { return "Column \(A1Notation.columnLabel(for: col))" }
+    guard let range, hasHeader else {
+      return String(localized: "Column \(A1Notation.columnLabel(for: col))")
+    }
     let text = viewModel.displayString(
       at: CellAddress(row: range.normalized.minRow, col: col))
-    return text.isEmpty ? "Column \(A1Notation.columnLabel(for: col))" : text
+    return text.isEmpty ? String(localized: "Column \(A1Notation.columnLabel(for: col))") : text
   }
 
   private func columnBinding(_ col: Int) -> Binding<Bool> {
@@ -254,11 +267,13 @@ struct DuplicatesSheet: View {
       viewModel.clearDuplicateHighlight()
       close()
     case .noneFound:
-      message = "No repeated rows to remove."
+      message = String(localized: "No repeated rows to remove.")
     case .filterHidesRows:
-      message = "A filter is hiding rows here. Clear the filter first, so no hidden row is removed."
+      message = String(
+        localized:
+          "A filter is hiding rows here. Clear the filter first, so no hidden row is removed.")
     case .nothingToCheck:
-      message = "Choose at least two rows to check."
+      message = String(localized: "Choose at least two rows to check.")
     }
   }
 }

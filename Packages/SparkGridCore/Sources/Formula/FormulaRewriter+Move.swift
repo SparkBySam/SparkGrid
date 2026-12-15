@@ -55,3 +55,58 @@ extension FormulaRewriter {
     return changed ? "=" + serialize(next) : raw
   }
 }
+
+extension FormulaRewriter {
+  /// After whole rows or columns of `movedSheetName` are moved, a formula's references to them
+  /// follow, and references to the ones that closed up behind them shift. A range keeps its cells
+  /// when it misses the rows that changed or covers all of them; otherwise its ends move.
+  public static func movingAxis(
+    _ raw: String,
+    formulaSheetName: String,
+    movedSheetName: String,
+    axis: Axis,
+    move: AxisMove
+  ) -> String {
+    guard FormulaSyntax.isFormula(raw), let expr = try? FormulaParser.parse(raw) else { return raw }
+    func onMovedSheet(_ ref: FormulaRef) -> Bool {
+      (ref.sheet ?? formulaSheetName).caseInsensitiveCompare(movedSheetName) == .orderedSame
+    }
+    func position(_ ref: FormulaRef) -> Int { axis == .row ? ref.row : ref.col }
+    func placed(_ ref: FormulaRef, at value: Int) -> FormulaRef {
+      var next = ref
+      if axis == .row { next.row = value } else { next.col = value }
+      return next
+    }
+    var changed = false
+    func walk(_ expr: FormulaExpr) -> FormulaExpr {
+      switch expr {
+      case .cellRef(let ref) where onMovedSheet(ref) && position(ref) < FormulaRef.open:
+        let next = move.map(position(ref))
+        guard next != position(ref) else { return expr }
+        changed = true
+        return .cellRef(placed(ref, at: next))
+      case .range(let start, let end)
+      where onMovedSheet(start) && position(start) < FormulaRef.open
+        && position(end) < FormulaRef.open:
+        let first = position(start)
+        let last = position(end)
+        let (low, high) = move.mapSpan(min(first, last), max(first, last))
+        let newFirst = first <= last ? low : high
+        let newLast = first <= last ? high : low
+        guard newFirst != first || newLast != last else { return expr }
+        changed = true
+        return .range(placed(start, at: newFirst), placed(end, at: newLast))
+      case .unary(let op, let inner):
+        return .unary(op, walk(inner))
+      case .binary(let op, let lhs, let rhs):
+        return .binary(op, walk(lhs), walk(rhs))
+      case .call(let name, let args):
+        return .call(name, args.map(walk))
+      default:
+        return expr
+      }
+    }
+    let next = walk(expr)
+    return changed ? "=" + serialize(next) : raw
+  }
+}

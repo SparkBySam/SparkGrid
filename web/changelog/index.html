@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Spark Grid changelog: 1.8 is out</title>
-  <meta name="description" content="Spark Grid 1.8 is out on the Mac App Store. Cell styles, suggestions while you type, numbers that fit their column, and renaming a workbook from its title bar." />
+  <title>Spark Grid changelog: 1.10 is out</title>
+  <meta name="description" content="Spark Grid 1.10 is out on the Mac App Store. Your currency and number style, moving rows and columns by dragging, Delete Cells, Shift-click selection, and a long list of fixes from everyday use." />
   <link rel="canonical" href="https://sparkgridapp.com/changelog" />
-  <meta property="og:title" content="Spark Grid changelog: 1.8 is out" />
-  <meta property="og:description" content="Spark Grid 1.8 is out on the Mac App Store. Cell styles, suggestions while you type, numbers that fit their column, and renaming a workbook from its title bar." />
+  <meta property="og:title" content="Spark Grid changelog: 1.10 is out" />
+  <meta property="og:description" content="Spark Grid 1.10 is out on the Mac App Store. Your currency and number style, moving rows and columns by dragging, Delete Cells, Shift-click selection, and a long list of fixes from everyday use." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Spark Grid" />
   <meta property="og:locale" content="en_US" />
@@ -18,8 +18,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Spark Grid on the Mac, showing a pipeline workbook." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Spark Grid changelog: 1.8 is out" />
-  <meta name="twitter:description" content="Spark Grid 1.8 is out on the Mac App Store. Cell styles, suggestions while you type, numbers that fit their column, and renaming a workbook from its title bar." />
+  <meta name="twitter:title" content="Spark Grid changelog: 1.10 is out" />
+  <meta name="twitter:description" content="Spark Grid 1.10 is out on the Mac App Store. Your currency and number style, moving rows and columns by dragging, Delete Cells, Shift-click selection, and a long list of fixes from everyday use." />
   <meta name="twitter:image" content="https://sparkgridapp.com/images/og.jpg" />
   <meta name="twitter:image:alt" content="Spark Grid on the Mac, showing a pipeline workbook." />
   <link rel="icon" type="image/png" href="/favicon.png" />
@@ -36,7 +36,7 @@
     <a class="mark" href="/"><img src="/images/logo.png" width="28" height="28" alt="" /><span>Spark Grid</span></a>
     <nav>
       <a href="/">Home</a>
-      <a href="/changelog">What’s in 1.8</a>
+      <a href="/changelog">What’s in 1.10</a>
       <a href="/support">Support</a>
       <a href="/privacy">Privacy</a>
       <a href="/legal">Legal</a>
@@ -45,10 +45,90 @@
   <article class="page">
     <h1>Changelog</h1>
     <p class="pitch">Spreadsheets. No account.</p>
-    <p>Spark Grid 1.8 is out on the Mac App Store. December 3, 2026.</p>
-    <p>Cell styles, suggestions while you type, numbers that fit their column, dates that stay as you typed them, and renaming a workbook from its title bar.</p>
+    <p>Spark Grid 1.10 is out on the Mac App Store. December 15, 2026.</p>
+    <p>Your currency and number style, moving rows and columns by dragging, Delete Cells, Shift-click selection, and a long list of fixes from everyday use.</p>
 
-    <h2>What’s new in 1.8</h2>
+    <h2>What’s new in 1.10</h2>
+    <ul>
+      <li>Your currency: the Currency button uses your Mac’s currency. Choose another symbol, and whether it goes before or after the number, in Settings &gt; General or Format Cells.</li>
+      <li>Your number style: numbers show and type the way your region writes them, such as 1 234,50 € in France. Saved files and formulas stay in the standard form, so they open the same anywhere.</li>
+      <li>Move rows and columns: select whole rows or columns and drag them to a new place. Formulas, names and highlights follow.</li>
+      <li>Delete Cells: remove just the selected cells and shift the cells below up, or the cells to the right left. Formulas follow.</li>
+      <li>Copy cells as a table: copied cells paste into mail and documents as a formatted table.</li>
+      <li>Rows that repeat on every printed page, read from your file or set in Print.</li>
+    </ul>
+
+    <h2>Improved in 1.10</h2>
+    <ul>
+      <li>CSV files keep leading zeros (00123), spaces, dates, negative amounts in brackets and a sep= line, and saving one writes formula results.</li>
+      <li>Printing and PDF include charts and pictures.</li>
+      <li>Numbers line up on the right, as in other spreadsheet apps, and currency shows thousands separators: $1,250.00.</li>
+      <li>New charts pick a sensible column to plot and label every category that fits.</li>
+      <li>Lookups work over typed-in tables and CHOOSE, and a formula missing its closing brackets is closed when you press Return.</li>
+      <li>Files keep hidden gridlines and their column widths.</li>
+    </ul>
+
+    <h2>Fixed in 1.10</h2>
+    <ul>
+      <li>Replace no longer changes the hidden digits of a rounded number.</li>
+      <li>A cell with a line break shows both lines’ text.</li>
+      <li>Status bar Sum and Average leave out dates.</li>
+      <li>Workbooks from early versions of Spark Grid no longer open with each highlight rule twice.</li>
+      <li>New Spreadsheet works when no window is open.</li>
+      <li>Workbooks with tables and pivot tables save cleanly for other spreadsheet apps.</li>
+      <li>Dates with a language tag in their format show just the date.</li>
+      <li>Spark Grid no longer takes over as your default spreadsheet app.</li>
+      <li>The General tab of Settings fits on smaller screens.</li>
+      <li>Numbers written like 1.5E+19 stay numbers when saved.</li>
+      <li>Column filters read numbers in your region’s style and in any currency.</li>
+      <li>CSV dates such as 05/04/2026 open in your region’s order.</li>
+      <li>Highlight rules written as formulas follow inserted, deleted and moved rows and columns.</li>
+      <li>Redo works after undoing Duplicate Sheet, and cancelling a new PivotTable no longer marks the window as edited.</li>
+      <li>Amounts typed as 25%, 1,234 or $1.50 save as numbers, so other apps can add them up.</li>
+      <li>A formula that sums a range containing itself now shows a circular reference right away.</li>
+      <li>Text such as 0x3f or inf stays text instead of becoming a number.</li>
+      <li>Shift-click a cell to select the box from the active cell to it, and Shift-click a column or row header to select every column or row up to it.</li>
+    </ul>
+
+    <h2>1.9</h2>
+    <p>December 14, 2026. Flash Fill, big CSV files that open fast, VoiceOver in the grid, a version history you can preview, and a tidier toolbar and menus.</p>
+
+    <h3>What’s new in 1.9</h3>
+    <ul>
+      <li>Flash Fill: type one or two results beside your data and choose Data &gt; Flash Fill (⌘E). Spark Grid fills the rest of the column when the pattern is clear, such as last names, initials, or two columns joined.</li>
+      <li>VoiceOver in the grid: VoiceOver reads the selected cell’s address, what it shows, and its formula as you move, and names the sheet tabs and headers.</li>
+      <li>History button: the clock button beside autosave opens your workbook’s earlier versions.</li>
+      <li>Preview a version: open an earlier version to see every changed cell shaded, step through the changes, and restore it in one step.</li>
+      <li>Freeze, Comment, and Zoom in the toolbar: freeze the top row, first column, or up to the selection; add a comment; and zoom from 50% to 200%.</li>
+      <li>Duplicate Sheet: Sheet &gt; Duplicate Sheet copies a sheet with its cells, formats, charts, and pictures.</li>
+    </ul>
+
+    <h3>Improved in 1.9</h3>
+    <ul>
+      <li>Big CSV files open fast: a large CSV shows its first rows at once while the rest loads, uses far less memory, and can be cancelled.</li>
+      <li>Blue text you can read: blue text, such as the Input style’s, is shown lighter in dark mode or darker on a dark fill until it reads clearly. Your file keeps its colors.</li>
+      <li>More formulas work as in other spreadsheet apps: unions such as SUM((A1:A3,C1:C3)), CELL’s format and width, ISFORMULA of a range, text lengths counted the same way, and names that are formulas updating when the cells they read change.</li>
+      <li>Saving keeps every result: a big workbook saved right after a sort still keeps every formula’s result in the file.</li>
+      <li>Fill options in the app’s look: No Fill, a header switch, and band color swatches in Blue, Gray, Green, Amber, and Purple.</li>
+      <li>Menus reorganized: the Sheet menu holds sheets, rows, columns, and protection; freezing is in View; Merge Cells is in Format; grouping and names are in Data.</li>
+      <li>The welcome window lists every format Spark Grid opens and saves.</li>
+    </ul>
+
+    <h3>Fixed in 1.9</h3>
+    <ul>
+      <li>Every workbook window asks before closing with unsaved changes. Some new windows closed without asking.</li>
+      <li>Undo while a typing suggestion is showing no longer garbles the text.</li>
+      <li>A name that looks like a cell address past the last column, such as Rate19, now works as a name.</li>
+      <li>Two names that refer to each other no longer crash Spark Grid; the cell shows #CYCLE!.</li>
+      <li>⌘-drag across column or row headers selects every header crossed, and deleting removes all of them.</li>
+      <li>Settings &gt; General scrolls, so its last options can be reached.</li>
+      <li>What’s New shows once per new version, even with more than one copy of Spark Grid installed.</li>
+    </ul>
+
+    <h2>1.8</h2>
+    <p>December 3, 2026. Cell styles, suggestions while you type, numbers that fit their column, dates that stay as you typed them, and renaming a workbook from its title bar.</p>
+
+    <h3>What’s new in 1.8</h3>
     <ul>
       <li>Cell styles: Format &gt; Cell Styles gives cells a ready-made look in one step: Good, Bad, Neutral, Input, Output, Note, headings, Title, Total, and more.</li>
       <li>Typing suggestions: start typing text that is already in the column and Spark Grid offers the rest. Press Return to take it, or Delete to turn it down for that cell. Turn it off in Settings &gt; General &gt; Typing.</li>
@@ -56,14 +136,14 @@
       <li>Rate Spark Grid from the What’s New window.</li>
     </ul>
 
-    <h2>Improved in 1.8</h2>
+    <h3>Improved in 1.8</h3>
     <ul>
       <li>Numbers fit their column: a long number is rounded to fit its cell instead of running into the next one. The cell keeps every digit.</li>
       <li>Dates stay as you typed them: type 11/28 and the cell shows 11/28, still a real date for sorting and math.</li>
       <li>Filters keep your selection: clear a filter and only the cells you had selected stay selected.</li>
     </ul>
 
-    <h2>Fixed in 1.8</h2>
+    <h3>Fixed in 1.8</h3>
     <ul>
       <li>Cells redraw at the new width as soon as you drag a column’s edge.</li>
       <li>In dark mode, text typed into a light-colored cell is easy to read.</li>
@@ -368,7 +448,7 @@
   <footer>
     <div>
       <span>© 2026 Sam Parker</span>
-      <a href="/changelog">What’s in 1.8</a>
+      <a href="/changelog">What’s in 1.10</a>
       <a href="/privacy">Privacy</a>
       <a href="/legal">Terms &amp; licenses</a>
       <a href="/support">Support</a>

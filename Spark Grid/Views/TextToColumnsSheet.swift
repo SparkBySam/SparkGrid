@@ -71,7 +71,9 @@ struct TextToColumnsSheet: View {
   private var subtitle: String {
     let n = source.normalized
     let rows = n.maxRow - n.minRow + 1
-    return "\(source.a1Label), \(rows) row\(rows == 1 ? "" : "s")"
+    return rows == 1
+      ? String(localized: "\(source.a1Label), 1 row")
+      : String(localized: "\(source.a1Label), \(rows) rows")
   }
 
   var body: some View {
@@ -79,7 +81,7 @@ struct TextToColumnsSheet: View {
     let overwrites = viewModel.textToColumnsOverwriteCount(source, width: columns)
     SparkDialog(
       title: "Text to Columns",
-      subtitle: subtitle,
+      subtitle: "\(subtitle)",
       primaryTitle: "Split",
       primaryDisabled: !options.splits || columns < 2,
       onCancel: onDismiss,
@@ -87,7 +89,10 @@ struct TextToColumnsSheet: View {
     ) {
       SparkSegmentedPicker(
         selection: $fixedWidth,
-        options: [(false, "Separated by characters"), (true, "Fixed width")],
+        options: [
+          (false, String(localized: "Separated by characters")),
+          (true, String(localized: "Fixed width")),
+        ],
         equalWidths: true)
       if fixedWidth {
         SparkDialogGroup {
@@ -128,7 +133,10 @@ struct TextToColumnsSheet: View {
       previewTable
       if overwrites > 0 {
         Text(
-          "Replaces \(overwrites) filled cell\(overwrites == 1 ? "" : "s") to the right. Undo puts them back."
+          overwrites == 1
+            ? String(localized: "Replaces 1 filled cell to the right. Undo puts it back.")
+            : String(
+              localized: "Replaces \(overwrites) filled cells to the right. Undo puts them back.")
         )
         .font(.system(size: 12))
         .foregroundStyle(SparkStyle.secondaryLabel)
@@ -141,7 +149,7 @@ struct TextToColumnsSheet: View {
     onDismiss()
   }
 
-  private func toggleRow(_ label: String, _ isOn: Binding<Bool>) -> some View {
+  private func toggleRow(_ label: LocalizedStringKey, _ isOn: Binding<Bool>) -> some View {
     SparkDialogRow(label: label) {
       Toggle("", isOn: isOn)
         .toggleStyle(.switch)
@@ -181,8 +189,9 @@ enum TextToColumnsPresenter {
     viewModel.commitEditIfNeeded()
     guard let source = viewModel.textToColumnsSource() else {
       let alert = NSAlert()
-      alert.messageText = "Select one column"
-      alert.informativeText = "Text to Columns splits the cells of a single column."
+      alert.messageText = String(localized: "Select one column")
+      alert.informativeText = String(
+        localized: "Text to Columns splits the cells of a single column.")
       alert.runModal()
       return
     }

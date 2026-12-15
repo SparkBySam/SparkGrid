@@ -765,7 +765,7 @@ extension FormulaEvaluator {
     case .string(let text):
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
       if trimmed.isEmpty { return nil }
-      return Double(trimmed)
+      return CellValue.plainDecimal(trimmed)
     default:
       return nil
     }

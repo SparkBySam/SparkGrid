@@ -21,8 +21,17 @@ enum GridContentInvalidation {
 final class SpreadsheetViewModel {
   /// When true, `workbook` didSet skips a full formula rebuild (format-only / batched edits).
   var suspendFormulaRebuild = false
+  /// A pivot made by Insert PivotTable whose fields dialog is still open (`createPivot`).
+  @ObservationIgnored var pendingNewPivot: PendingNewPivot?
+  struct PendingNewPivot {
+    let id: UUID
+    let before: Workbook
+    let beforeSelection: CellAddress
+  }
   /// When true, workbook writes are not document edits (tab switch, load sync).
   private var suppressEditStamp = false
+  /// Set by `withoutCountingEdit`: changes count as nothing for Edited, but calculate as edits.
+  private var holdsEditCount = false
   /// Real workbook edits. Tab switches, selection, scrolling, and zoom leave this alone.
   private(set) var editStamp: UInt64 = 0
   /// Bumped when a newer open or edit should ignore a background calculation.
@@ -37,7 +46,7 @@ final class SpreadsheetViewModel {
         protectionNotice = Self.openingFileMessage
         return
       }
-      if !suppressEditStamp {
+      if !suppressEditStamp, !holdsEditCount {
         editStamp &+= 1
       }
       contentRevision &+= 1
@@ -278,7 +287,7 @@ final class SpreadsheetViewModel {
   private(set) var isOpeningFile = false
 
   static let openingFileMessage =
-    "The file is still opening. You can change it once all of it is in."
+    String(localized: "The file is still opening. You can change it once all of it is in.")
 
   /// Value edits that touch more cells than this repaint the whole grid.
   private static let fullPaintCellCount = 256
@@ -598,6 +607,21 @@ final class SpreadsheetViewModel {
   }
 
   /// Workbook assignment that must not mark the document edited.
+  /// Runs `body` as ordinary edits that do not mark the window Edited: a new PivotTable that
+  /// Cancel may still take away. Unlike `withoutRecordingEdit`, formulas recalculate as after
+  /// any edit; that one is for reading a file and trusts the file's saved results.
+  func withoutCountingEdit(_ body: () -> Void) {
+    let previous = holdsEditCount
+    holdsEditCount = true
+    defer { holdsEditCount = previous }
+    body()
+  }
+
+  /// Counts one edit, for a step made with `withoutCountingEdit` and then kept.
+  func recordEdit() {
+    editStamp &+= 1
+  }
+
   func withoutRecordingEdit(_ body: () -> Void) {
     let previous = suppressEditStamp
     suppressEditStamp = true
@@ -607,7 +631,7 @@ final class SpreadsheetViewModel {
 
   /// Member writes sometimes skip `workbook` didSet. Count the edit once when they do.
   private func finishWorkbookMutation(stampBefore: UInt64) {
-    if !suppressEditStamp, editStamp == stampBefore {
+    if !suppressEditStamp, !holdsEditCount, editStamp == stampBefore {
       editStamp &+= 1
     }
   }
@@ -660,7 +684,7 @@ final class SpreadsheetViewModel {
   }
 
   var formulaBarText: String {
-    get { isEditing ? editText : selectedCell.editableText }
+    get { isEditing ? editText : selectedCell.shownEditableText }
     set {
       editText = newValue
       if !isEditing { isEditing = true }
@@ -682,7 +706,7 @@ final class SpreadsheetViewModel {
   }
 
   func syncEditTextFromSelection() {
-    editText = selectedCell.editableText
+    editText = selectedCell.shownEditableText
   }
 
   func selectRange(from start: CellAddress, to end: CellAddress) {
@@ -708,6 +732,15 @@ final class SpreadsheetViewModel {
       selectionRanges[selectionRanges.count - 1] = painted
     }
     noteSelectionChanged()
+  }
+
+  /// Shift-click a cell: the box from the active cell to this one, as in other spreadsheet apps.
+  /// Blocks added earlier with ⌘ stay highlighted.
+  func shiftClickCell(_ address: CellAddress) {
+    commitEditIfNeeded()
+    extendSelection(to: address)
+    syncEditTextFromSelection()
+    isEditing = false
   }
 
   /// ⌘-click a cell to add it, or to drop it when it is already highlighted.
@@ -1122,6 +1155,40 @@ final class SpreadsheetViewModel {
     isEditing = false
   }
 
+  /// Shift-click a column header: every column from the active cell's column to `col`. The
+  /// active column stays put, so a second Shift-click grows or shrinks the same block, and
+  /// columns added earlier with ⌘ stay highlighted. Returns that column for a drag to carry on.
+  @discardableResult
+  func shiftClickColumn(_ col: Int) -> Int {
+    commitEditIfNeeded()
+    let sheet = activeSheet
+    let anchorCol = max(0, min(sheet.effectiveColumnCount - 1, selectionAnchor.col))
+    let b = max(0, min(sheet.effectiveColumnCount - 1, col))
+    replaceLastSelectionRange(
+      with: CellRange(
+        start: CellAddress(row: 0, col: anchorCol),
+        end: CellAddress(row: sheet.effectiveRowCount - 1, col: b)
+      ))
+    isEditing = false
+    return anchorCol
+  }
+
+  /// Shift-click a row header: every row from the active cell's row to `row`, as with columns.
+  @discardableResult
+  func shiftClickRow(_ row: Int) -> Int {
+    commitEditIfNeeded()
+    let sheet = activeSheet
+    let anchorRow = max(0, min(sheet.effectiveRowCount - 1, selectionAnchor.row))
+    let b = max(0, min(sheet.effectiveRowCount - 1, row))
+    replaceLastSelectionRange(
+      with: CellRange(
+        start: CellAddress(row: anchorRow, col: 0),
+        end: CellAddress(row: b, col: sheet.effectiveColumnCount - 1)
+      ))
+    isEditing = false
+    return anchorRow
+  }
+
   func toggleColumnSelection(_ col: Int) {
     let clampedCol = max(0, min(activeSheet.effectiveColumnCount - 1, col))
     let range = selectionRange.normalized
@@ -1185,7 +1252,7 @@ final class SpreadsheetViewModel {
       return
     }
     formulaArgumentHint = nil
-    editText = selectedCell.editableText
+    editText = selectedCell.shownEditableText
     typingSuggestion = nil
     isEditing = true
     focusedFormulaHighlightIndex = nil
@@ -1202,10 +1269,12 @@ final class SpreadsheetViewModel {
     }
     typingSuggestion = nil
     let address = selectionAnchor
-    let newValue = editText
+    // `1 234,50` typed on a French Mac is stored as 1234.5 (`NumberMarks`).
+    let newValue = NumberMarks.display.standardizedEntry(editText)
     let cell = activeSheet.cell(at: address)
     // Unchanged text, including a percent or date shown as `29.8%` or `2/28/2026`, is no edit.
-    guard newValue != cell.raw, newValue != cell.editableText else {
+    guard newValue != cell.raw, newValue != cell.editableText, editText != cell.shownEditableText
+    else {
       isEditing = false
       noteFormulaEditTextChanged()
       return
@@ -1250,7 +1319,7 @@ final class SpreadsheetViewModel {
     guard writeCell(value, at: address) else { return }
     registerUndo(address: address, oldValue: oldValue, newValue: value)
     if address == selectionAnchor && !isEditing {
-      editText = value
+      editText = activeSheet.cell(at: address).shownEditableText
     }
   }
 
@@ -1270,7 +1339,7 @@ final class SpreadsheetViewModel {
   /// Commands that move or remove rows, which a remembered sort order cannot survive.
   static let rowMovingCommands: Set<String> = [
     "data.sort", "sheet.insertRows", "sheet.deleteRows", "sheet.insertColumns",
-    "sheet.deleteColumns", "sheet.delete",
+    "sheet.deleteColumns", "sheet.delete", "sheet.moveRows", "sheet.moveColumns",
   ]
 
   @discardableResult
@@ -1483,7 +1552,7 @@ final class SpreadsheetViewModel {
       target.registerColumnWidthUndo(
         col: col, oldWidth: newWidth, newWidth: oldWidth, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   private func registerRowHeightUndo(
@@ -1499,7 +1568,7 @@ final class SpreadsheetViewModel {
       target.registerRowHeightUndo(
         row: row, oldHeight: newHeight, newHeight: oldHeight, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   private func registerColumnWidthsUndo(
@@ -1517,7 +1586,7 @@ final class SpreadsheetViewModel {
       target.notifyGridRefresh()
       target.registerColumnWidthsUndo(before: after, after: before, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   private func registerRowHeightsUndo(
@@ -1535,7 +1604,7 @@ final class SpreadsheetViewModel {
       target.notifyGridRefresh()
       target.registerRowHeightsUndo(before: after, after: before, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   // MARK: - Sheets
@@ -1703,7 +1772,7 @@ final class SpreadsheetViewModel {
     undoManager?.registerUndo(withTarget: self) { target in
       target.moveSheet(from: destination, to: source)
     }
-    undoManager?.setActionName("Move Sheet")
+    undoManager?.setActionName(String(localized: "Move Sheet"))
   }
 
   /// Hidden sheets a person may show again. Sheets the file marks very hidden are not listed.
@@ -1742,7 +1811,7 @@ final class SpreadsheetViewModel {
       target.registerSheetVisibilityUndo(
         restoring: replacing, replacing: restoring, at: index, action: action)
     }
-    undoManager?.setActionName(action)
+    undoManager?.setActionName(action.localized)
   }
 
   private func setSheetVisibility(_ visibility: SheetFileExtras.Visibility, at index: Int) {
@@ -1776,14 +1845,23 @@ final class SpreadsheetViewModel {
     let copyName = engineCommands.lastChange.sheetName
     guard let copyIndex = next.sheets.firstIndex(where: { $0.name == copyName }) else { return }
     let copyID = next.sheets[copyIndex].id
+    let sourceID = workbook.sheets[index].id
     workbook = next
     finishWorkbookMutation(stampBefore: stampBefore)
     selectSheet(at: copyIndex)
+    // Undo takes the copy away and leaves Redo to make it again (Dec 14: Redo did nothing).
     undoManager?.registerUndo(withTarget: self) { target in
       guard let at = target.workbook.sheets.firstIndex(where: { $0.id == copyID }) else { return }
       target.deleteSheet(at: at)
+      target.undoManager?.registerUndo(withTarget: target) { again in
+        guard let source = again.workbook.sheets.firstIndex(where: { $0.id == sourceID }) else {
+          return
+        }
+        again.duplicateSheet(at: source)
+      }
+      target.undoManager?.setActionName(String(localized: "Duplicate Sheet"))
     }
-    undoManager?.setActionName("Duplicate Sheet")
+    undoManager?.setActionName(String(localized: "Duplicate Sheet"))
   }
 
   func renameSheet(at index: Int, to name: String) {
@@ -1879,7 +1957,7 @@ final class SpreadsheetViewModel {
   /// Format › Cell Styles: the style's look on every selected cell, one Undo step (1.8).
   func applyCellStyle(_ style: CellStyle) {
     updateSelectedFormat { style.apply(to: &$0) }
-    undoManager?.setActionName(style.title)
+    undoManager?.setActionName(style.title.localized)
   }
   func toggleItalic() { updateSelectedFormat { $0.italic.toggle() } }
   func toggleUnderline() { updateSelectedFormat { $0.underline.toggle() } }
@@ -1945,7 +2023,8 @@ final class SpreadsheetViewModel {
   func setNumberFormat(_ numberFormat: CellFormat.NumberFormat) {
     updateSelectedFormat { format in
       format.numberFormat = numberFormat
-      format.formatCode = nil
+      // Currency is the one chosen in Settings, or the region's: `1 234,50 €` in France.
+      format.formatCode = numberFormat == .currency ? RegionalNumbers.currencyCode() : nil
       if format.decimalPlaces == nil {
         format.decimalPlaces = defaultDecimalPlaces(for: numberFormat)
       }
@@ -1991,7 +2070,7 @@ final class SpreadsheetViewModel {
       applyBorderPreset(preset, to: range, edge: edge, thickEdge: thickEdge)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Format Cells")
+    undoManager?.setActionName(String(localized: "Format Cells"))
   }
 
   private func applyBorderPreset(
@@ -2108,7 +2187,7 @@ final class SpreadsheetViewModel {
       applyFormat(to: range, mutate: mutate)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Format Cells")
+    undoManager?.setActionName(String(localized: "Format Cells"))
   }
 
   private func applyFormat(to range: CellRange, mutate: (inout CellFormat) -> Void) {
@@ -2149,9 +2228,9 @@ final class SpreadsheetViewModel {
     notifyGridRefresh()
     registerFormatsUndo(before: before, after: after)
     if let actionName {
-      undoManager?.setActionName(actionName)
+      undoManager?.setActionName(actionName.localized)
     } else if after.count > 2_000 {
-      undoManager?.setActionName("Format Cells")
+      undoManager?.setActionName(String(localized: "Format Cells"))
     }
   }
 
@@ -2214,33 +2293,32 @@ final class SpreadsheetViewModel {
     return structureSelectionBounds(.column).count
   }
 
-  var insertRowAboveTitle: String {
-    Self.structureInsertTitle(
-      count: rowInsertCount, singular: "Row", plural: "Rows", placement: "Above")
-  }
+  var insertRowAboveTitle: String { Self.structureInsertTitle(count: rowInsertCount, .rowsAbove) }
 
-  var insertRowBelowTitle: String {
-    Self.structureInsertTitle(
-      count: rowInsertCount, singular: "Row", plural: "Rows", placement: "Below")
-  }
+  var insertRowBelowTitle: String { Self.structureInsertTitle(count: rowInsertCount, .rowsBelow) }
 
   var insertColumnLeftTitle: String {
-    Self.structureInsertTitle(
-      count: columnInsertCount, singular: "Column", plural: "Columns", placement: "Left")
+    Self.structureInsertTitle(count: columnInsertCount, .columnsLeft)
   }
 
   var insertColumnRightTitle: String {
-    Self.structureInsertTitle(
-      count: columnInsertCount, singular: "Column", plural: "Columns", placement: "Right")
+    Self.structureInsertTitle(count: columnInsertCount, .columnsRight)
   }
 
-  static func structureInsertTitle(count: Int, singular: String, plural: String, placement: String)
-    -> String
-  {
-    if count <= 1 {
-      return "Insert \(singular) \(placement)"
+  enum InsertPlace { case rowsAbove, rowsBelow, columnsLeft, columnsRight }
+
+  /// "Insert 3 Rows Above": whole sentences, so each language can order the words its own way.
+  static func structureInsertTitle(count: Int, _ place: InsertPlace) -> String {
+    switch (place, count <= 1) {
+    case (.rowsAbove, true): return String(localized: "Insert Row Above")
+    case (.rowsAbove, false): return String(localized: "Insert \(count) Rows Above")
+    case (.rowsBelow, true): return String(localized: "Insert Row Below")
+    case (.rowsBelow, false): return String(localized: "Insert \(count) Rows Below")
+    case (.columnsLeft, true): return String(localized: "Insert Column Left")
+    case (.columnsLeft, false): return String(localized: "Insert \(count) Columns Left")
+    case (.columnsRight, true): return String(localized: "Insert Column Right")
+    case (.columnsRight, false): return String(localized: "Insert \(count) Columns Right")
     }
-    return "Insert \(count) \(plural) \(placement)"
   }
 
   func insertRowsAbove(count: Int? = nil) {
@@ -2371,7 +2449,7 @@ final class SpreadsheetViewModel {
       deleteRows(at: run.start, count: run.count)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Delete Rows")
+    undoManager?.setActionName(String(localized: "Delete Rows"))
   }
 
   func deleteSelectedColumns() {
@@ -2401,17 +2479,18 @@ final class SpreadsheetViewModel {
       deleteColumns(at: run.start, count: run.count)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Delete Columns")
+    undoManager?.setActionName(String(localized: "Delete Columns"))
   }
 
   /// Menu title for freezing every row through the bottom of the selection.
   var freezeRowsTitle: String {
-    "Freeze up to row \(freezeThroughRow + 1)"
+    String(localized: "Freeze up to row \(freezeThroughRow + 1)")
   }
 
   /// Menu title for freezing every column through the right edge of the selection.
   var freezeColumnsTitle: String {
-    "Freeze up to column \(CellAddress(row: 0, col: freezeThroughColumn).columnLabel)"
+    String(
+      localized: "Freeze up to column \(CellAddress(row: 0, col: freezeThroughColumn).columnLabel)")
   }
 
   /// Bottom selected row. A column or whole-sheet selection does not choose a row,
@@ -2633,7 +2712,7 @@ final class SpreadsheetViewModel {
       target.clampSelectionToSheet()
       target.registerWorkbookSwap(restoring: replacing, replacing: restoring, action: action)
     }
-    undoManager?.setActionName(action)
+    undoManager?.setActionName(action.localized)
   }
 
   func clampSelectionToSheet() {
@@ -2663,7 +2742,7 @@ final class SpreadsheetViewModel {
       target.registerFreezeUndo(
         oldRows: newRows, oldCols: newCols, newRows: oldRows, newCols: oldCols)
     }
-    undoManager?.setActionName("Freeze Panes")
+    undoManager?.setActionName(String(localized: "Freeze Panes"))
   }
 
   /// Replaces formulas in the selection with their evaluated display values.
@@ -2686,7 +2765,7 @@ final class SpreadsheetViewModel {
     }
     undoManager?.endUndoGrouping()
     if changed {
-      undoManager?.setActionName("Convert to Values")
+      undoManager?.setActionName(String(localized: "Convert to Values"))
     }
     syncEditTextFromSelection()
   }
@@ -2716,7 +2795,7 @@ final class SpreadsheetViewModel {
       target.workbook = before
       target.registerPlainWorkbookUndo(before: after, after: before, action: action)
     }
-    undoManager?.setActionName(action)
+    undoManager?.setActionName(action.localized)
   }
 
   func literalString(from value: CellValue) -> String {
@@ -2738,6 +2817,8 @@ final class SpreadsheetViewModel {
     var text: String
     var conditionalFormats: SpreadsheetClipboard.ConditionalFormatClipboardPayload?
     var cells: SpreadsheetClipboard.CellsPayload? = nil
+    /// The cells as an HTML table, for apps that paste tables (P1).
+    var html: String? = nil
   }
 
   /// Copies cell text plus conditional-format rules that cover the selection.
@@ -2745,7 +2826,7 @@ final class SpreadsheetViewModel {
   func copySelectionToPasteboard() -> Bool {
     guard let copy = makeSelectionCopy() else { return false }
     SpreadsheetClipboard.writeText(
-      copy.text, conditionalFormats: copy.conditionalFormats, cells: copy.cells)
+      copy.text, conditionalFormats: copy.conditionalFormats, cells: copy.cells, html: copy.html)
     return true
   }
 
@@ -2773,13 +2854,34 @@ final class SpreadsheetViewModel {
       }
       return SelectionCopy(
         text: region.text, conditionalFormats: formats,
-        cells: region.bounds.flatMap { cellsPayload(for: $0) })
+        cells: region.bounds.flatMap { cellsPayload(for: $0) },
+        html: region.bounds.flatMap { copiedTable($0) })
     }
     let blocks = selectionRanges.map {
       SpreadsheetClipboard.copyText(
         from: activeSheet, range: $0, skippingRow: isRowHiddenByFilter)
     }
     return SelectionCopy(text: blocks.joined(separator: "\n\n"), conditionalFormats: nil)
+  }
+
+  /// The copied cells as an HTML table of what they show, with the values worked out here
+  /// (1.10 bug hunt round two, P1).
+  private func copiedTable(_ bounds: CellRange) -> String? {
+    let n = bounds.normalized
+    guard (n.maxRow - n.minRow + 1) * (n.maxCol - n.minCol + 1) <= HTMLExporter.clipboardMaxCells
+    else { return nil }
+    var results: [CellAddress: CellValue] = [:]
+    let sheet = activeSheet
+    for row in n.minRow...n.maxRow {
+      for col in n.minCol...n.maxCol {
+        let address = CellAddress(row: row, col: col)
+        guard let cell = sheet.cells[address], FormulaSyntax.isFormula(cell.raw) else { continue }
+        results[address] = displayValue(at: address)
+      }
+    }
+    return HTMLExporter.clipboardTable(
+      workbook, sheet: workbook.activeSheetIndex, range: bounds, results: results,
+      skippingRow: isRowHiddenByFilter)
   }
 
   /// Copies cell raw values (including formulas) and records origin for relative paste.
@@ -2834,7 +2936,7 @@ final class SpreadsheetViewModel {
       clearRange(range, actionName: "Cut")
     }
     SpreadsheetClipboard.writeText(
-      copy.text, conditionalFormats: copy.conditionalFormats, cells: copy.cells)
+      copy.text, conditionalFormats: copy.conditionalFormats, cells: copy.cells, html: copy.html)
   }
 
   func pasteFromPasteboard() {
@@ -2859,7 +2961,7 @@ final class SpreadsheetViewModel {
     }
     if let cells { pasteCellFormats(cells, at: selectionAnchor, actionName: nil) }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Paste")
+    undoManager?.setActionName(String(localized: "Paste"))
     syncEditTextFromSelection()
   }
 
@@ -2972,7 +3074,7 @@ final class SpreadsheetViewModel {
       setCellValue("", at: address)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   // MARK: - Undo
@@ -2983,7 +3085,7 @@ final class SpreadsheetViewModel {
       target.setCellValue(oldValue, at: address, skipUndo: true)
       target.registerUndo(address: address, oldValue: newValue, newValue: oldValue)
     }
-    undoManager?.setActionName("Edit Cell")
+    undoManager?.setActionName(String(localized: "Edit Cell"))
   }
 
   func undo() {

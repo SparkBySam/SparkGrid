@@ -80,6 +80,83 @@ final class FileExtrasRoundTripTests: XCTestCase {
     XCTAssertEqual(reopened.activeSheetIndex, 0)
   }
 
+  /// A number written with an exponent saves as a number (Dec 14: `1.2E+19` and `1.234e-05`
+  /// came back as text), and words Double happens to read stay text.
+  func testNumbersWithAnExponentSaveAsNumbers() throws {
+    var sheet = Sheet(name: "Data")
+    let values = [
+      "1.234567890123457e+19", "1.234e-05", "-2E3", ".5", "inf", "nan", "1e400", "0x1p3", "e5",
+    ]
+    for (row, raw) in values.enumerated() {
+      sheet.setCell(Cell(raw: raw), at: CellAddress(row: row, col: 0))
+    }
+    let reopened = try XLSXCodec.importWorkbook(
+      from: try XLSXCodec.exportWorkbook(Workbook(sheets: [sheet])))
+    let cells = values.indices.map { reopened.sheets[0].cell(at: CellAddress(row: $0, col: 0)) }
+    for index in 0..<4 {
+      XCTAssertNotEqual(cells[index].isText, true, values[index])
+      XCTAssertEqual(Double(cells[index].raw), Double(values[index]), values[index])
+    }
+    for index in 4..<values.count {
+      XCTAssertEqual(cells[index].raw, values[index])
+    }
+  }
+
+  /// `25%`, `$1.50` and `1,234` read as numbers in the grid, as typed or from a CSV. They saved
+  /// as text, so other apps and the next open left them out of sums (found by file sweep, Dec 14).
+  func testNumbersWithMarksSaveAsTheirValue() throws {
+    var sheet = Sheet(name: "Data")
+    let values: [(String, Double)] = [
+      ("25%", 0.25), ("44.56%", 0.4456), ("$1.50", 1.5), ("1,234", 1234),
+    ]
+    for (row, entry) in values.enumerated() {
+      sheet.setCell(Cell(raw: entry.0), at: CellAddress(row: row, col: 0))
+    }
+    let reopened = try XLSXCodec.importWorkbook(
+      from: try XLSXCodec.exportWorkbook(Workbook(sheets: [sheet])))
+    for (row, entry) in values.enumerated() {
+      let cell = reopened.sheets[0].cell(at: CellAddress(row: row, col: 0))
+      XCTAssertNotEqual(cell.isText, true, entry.0)
+      XCTAssertEqual(cell.literalValue, .number(entry.1), entry.0)
+    }
+  }
+
+  /// Hex, `inf` and `nan` are text in a cell and in VALUE, as in other spreadsheet apps. `0x3f`
+  /// showed 63, then came back as text after a save (found by file sweep, Dec 14).
+  func testHexAndInfinityAreText() {
+    for raw in ["0x3f", "0x1p3", "inf", "nan", "Infinity"] {
+      XCTAssertEqual(Cell(raw: raw).literalValue, .string(raw), raw)
+    }
+    XCTAssertEqual(Cell(raw: "1e3").literalValue, .number(1000))
+    var sheet = Sheet(name: "S")
+    sheet.setCell(Cell(raw: "=VALUE(\"0x10\")"), at: .origin)
+    sheet.setCell(Cell(raw: "=NUMBERVALUE(\"inf\")"), at: CellAddress(row: 1, col: 0))
+    sheet.setCell(Cell(raw: "=VALUE(\"1e3\")"), at: CellAddress(row: 2, col: 0))
+    let engine = FormulaEngine()
+    engine.rebuild(
+      workbook: Workbook(sheets: [sheet]), recalculate: true, trustImportedCaches: false)
+    XCTAssertEqual(engine.displayValue(at: .origin, sheet: sheet), .error(.value))
+    XCTAssertEqual(
+      engine.displayValue(at: CellAddress(row: 1, col: 0), sheet: sheet), .error(.value))
+    XCTAssertEqual(
+      engine.displayValue(at: CellAddress(row: 2, col: 0), sheet: sheet), .number(1000))
+  }
+
+  /// Text that starts with "=" but holds no formula, such as a `=====` divider, saves as its
+  /// text. It saved as an empty formula, and `==x` as the formula `x` (file sweep, Dec 14).
+  func testEqualsSignTextKeepsItsText() throws {
+    var sheet = Sheet(name: "Data")
+    let values = ["=====", "==x", "="]
+    for (row, raw) in values.enumerated() {
+      sheet.setCell(Cell(raw: raw), at: CellAddress(row: row, col: 0))
+    }
+    let reopened = try XLSXCodec.importWorkbook(
+      from: try XLSXCodec.exportWorkbook(Workbook(sheets: [sheet])))
+    for (row, raw) in values.enumerated() {
+      XCTAssertEqual(reopened.sheets[0].cell(at: CellAddress(row: row, col: 0)).raw, raw)
+    }
+  }
+
   func testHiddenRowsAndColumnsHaveNoSize() {
     let sheet = sampleWorkbook().sheets[0]
     XCTAssertEqual(sheet.rowHeight(for: 6, default: 22), 0)

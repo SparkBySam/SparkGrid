@@ -13,8 +13,10 @@ extension WorkbookDocument {
   ) -> String? {
     guard let lines = SparklineGroup.layout(data: data, locations: locations) else {
       return
-        "Choose one cell for a single row or column of data, or a row or column of cells with "
-        + "one cell for each row or column of data."
+        String(
+          localized:
+            "Choose one cell for a single row or column of data, or a row or column of cells with one cell for each row or column of data."
+        )
     }
     guard refusal([locations], permission: .formatCells) == nil else { return notice }
     let placed =
@@ -32,7 +34,7 @@ extension WorkbookDocument {
       Self.removing(Set(placed.map(\.location)), from: copy.activeSheet.fileExtras.sparklines)
       + [group]
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Insert Sparklines")
+    undoManager?.setActionName(String(localized: "Insert Sparklines"))
     return nil
   }
 
@@ -62,7 +64,7 @@ extension WorkbookDocument {
     copy.activeSheet.fileExtras.sparklines =
       Self.removing(cells, from: copy.activeSheet.fileExtras.sparklines)
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Clear Sparklines")
+    undoManager?.setActionName(String(localized: "Clear Sparklines"))
   }
 
   private static func removing(_ cells: Set<CellAddress>, from groups: [SparklineGroup])

@@ -30,7 +30,7 @@ public enum SheetStructureMutation {
       sheet.frozenRows += count
     }
     ensureRowCapacity(&sheet, through: index + count - 1)
-    shiftSheetAnnotations(&sheet, axis: .row, index: index, delta: count)
+    shiftSheetAnnotations(&sheet, axis: .row, change: .shift(index: index, delta: count))
   }
 
   public static func deleteRows(in sheet: inout Sheet, at index: Int, count: Int = 1) {
@@ -55,7 +55,8 @@ public enum SheetStructureMutation {
     sheet.rowHeights = deleteKeyedValues(sheet.rowHeights, range: index..<(index + count))
     sheet.rowHeights = shiftKeyedValues(sheet.rowHeights, threshold: index + count, delta: -count)
     sheet.frozenRows = max(0, min(sheet.frozenRows, index))
-    shiftSheetAnnotations(&sheet, axis: .row, index: index, delta: -count, deleteCount: count)
+    shiftSheetAnnotations(
+      &sheet, axis: .row, change: .shift(index: index, delta: -count, deleteCount: count))
   }
 
   public static func insertColumns(into sheet: inout Sheet, at index: Int, count: Int = 1) {
@@ -80,7 +81,7 @@ public enum SheetStructureMutation {
       sheet.frozenColumns += count
     }
     ensureColumnCapacity(&sheet, through: index + count - 1)
-    shiftSheetAnnotations(&sheet, axis: .column, index: index, delta: count)
+    shiftSheetAnnotations(&sheet, axis: .column, change: .shift(index: index, delta: count))
   }
 
   public static func deleteColumns(in sheet: inout Sheet, at index: Int, count: Int = 1) {
@@ -106,25 +107,142 @@ public enum SheetStructureMutation {
     sheet.columnWidths = shiftKeyedValues(
       sheet.columnWidths, threshold: index + count, delta: -count)
     sheet.frozenColumns = max(0, min(sheet.frozenColumns, index))
-    shiftSheetAnnotations(&sheet, axis: .column, index: index, delta: -count, deleteCount: count)
+    shiftSheetAnnotations(
+      &sheet, axis: .column, change: .shift(index: index, delta: -count, deleteCount: count))
+  }
+
+  /// Why `moveRows` or `moveColumns` changed nothing.
+  public static let moveRefusal =
+    "That move would split a merged cell or a table, or reorder a table's columns."
+
+  /// Moves whole rows (see `AxisMove`). Returns false, changing nothing, when the move would
+  /// pull a merged cell or a table apart.
+  public static func moveRows(in sheet: inout Sheet, move: AxisMove) -> Bool {
+    guard canMove(sheet, axis: .row, move: move) else { return false }
+    SpillLayout.clearSpills(in: &sheet)
+    var newCells: [CellAddress: Cell] = [:]
+    newCells.reserveCapacity(sheet.cells.count)
+    for (address, cell) in sheet.cells {
+      newCells[CellAddress(row: move.map(address.row), col: address.col)] = cell
+    }
+    sheet.cells = newCells
+    sheet.recomputePopulatedExtents()
+    sheet.rebuildFormulaIngestIndex()
+    sheet.rowHeights = movedKeys(sheet.rowHeights, move)
+    ensureRowCapacity(&sheet, through: move.windowHigh - 1)
+    shiftSheetAnnotations(&sheet, axis: .row, change: .move(move))
+    return true
+  }
+
+  /// Moves whole columns (see `AxisMove`). Returns false, changing nothing, when the move would
+  /// pull a merged cell or a table apart, or reorder a table's columns.
+  public static func moveColumns(in sheet: inout Sheet, move: AxisMove) -> Bool {
+    guard canMove(sheet, axis: .column, move: move) else { return false }
+    SpillLayout.clearSpills(in: &sheet)
+    var newCells: [CellAddress: Cell] = [:]
+    newCells.reserveCapacity(sheet.cells.count)
+    for (address, cell) in sheet.cells {
+      newCells[CellAddress(row: address.row, col: move.map(address.col))] = cell
+    }
+    sheet.cells = newCells
+    sheet.recomputePopulatedExtents()
+    sheet.rebuildFormulaIngestIndex()
+    sheet.columnWidths = movedKeys(sheet.columnWidths, move)
+    ensureColumnCapacity(&sheet, through: move.windowHigh - 1)
+    shiftSheetAnnotations(&sheet, axis: .column, change: .move(move))
+    return true
+  }
+
+  /// False when the move would pull a merged cell or a table apart. A table's columns are listed
+  /// in order in its saved part, so a move that reorders them is refused too; its rows can be
+  /// reordered, but not its header row.
+  private static func canMove(_ sheet: Sheet, axis: Axis, move: AxisMove) -> Bool {
+    func span(_ range: CellRange) -> (Int, Int) {
+      let n = range.normalized
+      return axis == .row ? (n.minRow, n.maxRow) : (n.minCol, n.maxCol)
+    }
+    for merge in sheet.mergedRanges {
+      let (low, high) = span(merge)
+      if move.splits(low, high) { return false }
+    }
+    for table in sheet.fileExtras.tables {
+      let (low, high) = span(table.range)
+      if move.splits(low, high) { return false }
+      let coversWindow = low <= move.windowLow && high >= move.windowHigh - 1
+      guard coversWindow else { continue }
+      if axis == .column { return false }
+      if XLSXCodec.tableHasHeaderRow(table.xml), low >= move.windowLow { return false }
+      // Nor its totals row: it must stay last (Dec 14: a SUBTOTAL row could be dropped into
+      // the middle of the table, and the file still called the new last row its totals).
+      if totalsRowCount(table.xml) > 0, high - totalsRowCount(table.xml) < move.windowHigh - 1 {
+        return false
+      }
+    }
+    return true
+  }
+
+  private static func totalsRowCount(_ xml: String) -> Int {
+    guard let tag = xml.range(of: #"<(\w+:)?table\b[^>]*>"#, options: .regularExpression),
+      let attribute = xml[tag].range(of: #"\btotalsRowCount="\d+""#, options: .regularExpression)
+    else { return 0 }
+    return Int(xml[attribute].filter(\.isNumber)) ?? 0
+  }
+
+  private static func movedKeys(_ values: [Int: CGFloat], _ move: AxisMove) -> [Int: CGFloat] {
+    var result: [Int: CGFloat] = [:]
+    for (key, value) in values { result[move.map(key)] = value }
+    return result
   }
 
   private enum Axis { case row, column }
 
+  /// What happens to row or column numbers: an insert or delete shifts those after `index`; a
+  /// move reorders some of them.
+  enum IndexChange {
+    case shift(index: Int, delta: Int, deleteCount: Int = 0)
+    case move(AxisMove)
+
+    /// Where `value` ends up, or nil when it is deleted.
+    func index(_ value: Int) -> Int? {
+      switch self {
+      case .shift(let index, let delta, let deleteCount):
+        if delta < 0 {
+          let end = index + deleteCount
+          if value >= index && value < end { return nil }
+          if value >= end { return value + delta }
+          return value
+        }
+        if value >= index { return value + delta }
+        return value
+      case .move(let move):
+        return move.map(value)
+      }
+    }
+
+    /// Where the span `low...high` ends up, or nil when an end is deleted.
+    func span(_ low: Int, _ high: Int) -> (Int, Int)? {
+      switch self {
+      case .shift:
+        guard let a = index(low), let b = index(high) else { return nil }
+        return (a, b)
+      case .move(let move):
+        return move.mapSpan(low, high)
+      }
+    }
+  }
+
   private static func shiftSheetAnnotations(
     _ sheet: inout Sheet,
     axis: Axis,
-    index: Int,
-    delta: Int,
-    deleteCount: Int = 0
+    change: IndexChange
   ) {
     sheet.mergedRanges = sheet.mergedRanges.compactMap {
-      shiftRange($0, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+      shiftRange($0, axis: axis, change: change)
     }
     sheet.conditionalFormats = sheet.conditionalFormats.compactMap { rule in
       guard
         let range = shiftRange(
-          rule.range, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+          rule.range, axis: axis, change: change)
       else { return nil }
       var next = rule
       next.range = range
@@ -132,26 +250,22 @@ public enum SheetStructureMutation {
     }
     if var filter = sheet.autoFilter {
       if let range = shiftRange(
-        filter.range, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+        filter.range, axis: axis, change: change)
       {
         filter.range = range
         if axis == .column {
           var shiftedRules: [Int: ColumnFilterRules] = [:]
           for (col, rules) in filter.rulesByColumn {
-            if let next = shiftIndex(col, index: index, delta: delta, deleteCount: deleteCount) {
+            if let next = shiftIndex(col, change: change) {
               shiftedRules[next] = rules
             }
           }
           filter.rulesByColumn = shiftedRules
           filter.selectedValuesByColumn = shiftColumnMap(
-            filter.selectedValuesByColumn,
-            index: index,
-            delta: delta,
-            deleteCount: deleteCount
-          )
+            filter.selectedValuesByColumn, change: change)
           filter.excludedColumns = Set(
             filter.excludedColumns.compactMap { col -> Int? in
-              shiftIndex(col, index: index, delta: delta, deleteCount: deleteCount)
+              shiftIndex(col, change: change)
             }
           )
         }
@@ -163,14 +277,14 @@ public enum SheetStructureMutation {
     sheet.charts = sheet.charts.compactMap { chart in
       guard
         let range = shiftRange(
-          chart.dataRange, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+          chart.dataRange, axis: axis, change: change)
       else { return nil }
       var next = chart
       next.dataRange = range
       switch axis {
       case .row:
         if let anchor = shiftIndex(
-          chart.anchorRow, index: index, delta: delta, deleteCount: deleteCount)
+          chart.anchorRow, change: change)
         {
           next.anchorRow = anchor
         } else {
@@ -178,7 +292,7 @@ public enum SheetStructureMutation {
         }
       case .column:
         if let anchor = shiftIndex(
-          chart.anchorCol, index: index, delta: delta, deleteCount: deleteCount)
+          chart.anchorCol, change: change)
         {
           next.anchorCol = anchor
         } else {
@@ -188,7 +302,7 @@ public enum SheetStructureMutation {
       return next
     }
     let headers = shiftFileExtras(
-      &sheet.fileExtras, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+      &sheet.fileExtras, axis: axis, change: change)
     for (address, name) in headers where sheet.cell(at: address).raw.isEmpty {
       var cell = sheet.cell(at: address)
       cell.raw = name
@@ -200,7 +314,7 @@ public enum SheetStructureMutation {
       case .row:
         guard
           let anchor = shiftIndex(
-            image.anchorRow, index: index, delta: delta, deleteCount: deleteCount)
+            image.anchorRow, change: change)
         else {
           return nil
         }
@@ -208,7 +322,7 @@ public enum SheetStructureMutation {
       case .column:
         guard
           let anchor = shiftIndex(
-            image.anchorCol, index: index, delta: delta, deleteCount: deleteCount)
+            image.anchorCol, change: change)
         else {
           return nil
         }
@@ -224,14 +338,12 @@ public enum SheetStructureMutation {
   private static func shiftFileExtras(
     _ extras: inout SheetFileExtras,
     axis: Axis,
-    index: Int,
-    delta: Int,
-    deleteCount: Int
+    change: IndexChange
   ) -> [(CellAddress, String)] {
     guard !extras.isEmpty else { return [] }
     var newTableHeaders: [(CellAddress, String)] = []
     func shift(_ value: Int) -> Int? {
-      shiftIndex(value, index: index, delta: delta, deleteCount: deleteCount)
+      shiftIndex(value, change: change)
     }
     func shiftSet(_ values: Set<Int>) -> Set<Int> { Set(values.compactMap(shift)) }
     func shiftLevels(_ levels: [Int: Int]) -> [Int: Int] {
@@ -243,7 +355,7 @@ public enum SheetStructureMutation {
     }
     func keep(_ range: CellRange) -> CellRange? {
       shiftRangeKeepingSurvivors(
-        range, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+        range, axis: axis, change: change)
     }
     if let area = extras.printArea { extras.printArea = keep(area) }
     // A pivot table drawn here moves with its cells; one whose corner is deleted goes.
@@ -332,8 +444,10 @@ public enum SheetStructureMutation {
       guard let range = keep(table.range) else { return nil }
       var next = table
       next.range = range
-      // Columns added or removed inside a table join or leave its column list.
-      guard axis == .column else { return next }
+      // Columns added or removed inside a table join or leave its column list. A move never
+      // reorders a table's columns: `moveColumns` refuses one that would.
+      guard axis == .column, case .shift(let index, let delta, let deleteCount) = change
+      else { return next }
       let n = table.range.normalized
       if delta > 0, index > n.minCol, index <= n.maxCol {
         var used = Set(XLSXCodec.tableColumnNames(table.xml).map { $0.uppercased() })
@@ -390,12 +504,10 @@ public enum SheetStructureMutation {
   private static func shiftRangeKeepingSurvivors(
     _ range: CellRange,
     axis: Axis,
-    index: Int,
-    delta: Int,
-    deleteCount: Int
+    change: IndexChange
   ) -> CellRange? {
-    guard delta < 0 else {
-      return shiftRange(range, axis: axis, index: index, delta: delta, deleteCount: deleteCount)
+    guard case .shift(let index, let delta, let deleteCount) = change, delta < 0 else {
+      return shiftRange(range, axis: axis, change: change)
     }
     let n = range.normalized
     let low = axis == .row ? n.minRow : n.minCol
@@ -422,24 +534,18 @@ public enum SheetStructureMutation {
   private static func shiftRange(
     _ range: CellRange,
     axis: Axis,
-    index: Int,
-    delta: Int,
-    deleteCount: Int
+    change: IndexChange
   ) -> CellRange? {
     let n = range.normalized
     switch axis {
     case .row:
-      guard let minRow = shiftIndex(n.minRow, index: index, delta: delta, deleteCount: deleteCount),
-        let maxRow = shiftIndex(n.maxRow, index: index, delta: delta, deleteCount: deleteCount)
-      else { return nil }
+      guard let (minRow, maxRow) = change.span(n.minRow, n.maxRow) else { return nil }
       return CellRange(
         start: CellAddress(row: minRow, col: n.minCol),
         end: CellAddress(row: maxRow, col: n.maxCol)
       )
     case .column:
-      guard let minCol = shiftIndex(n.minCol, index: index, delta: delta, deleteCount: deleteCount),
-        let maxCol = shiftIndex(n.maxCol, index: index, delta: delta, deleteCount: deleteCount)
-      else { return nil }
+      guard let (minCol, maxCol) = change.span(n.minCol, n.maxCol) else { return nil }
       return CellRange(
         start: CellAddress(row: n.minRow, col: minCol),
         end: CellAddress(row: n.maxRow, col: maxCol)
@@ -447,26 +553,17 @@ public enum SheetStructureMutation {
     }
   }
 
-  private static func shiftIndex(_ value: Int, index: Int, delta: Int, deleteCount: Int) -> Int? {
-    if delta < 0 {
-      let end = index + deleteCount
-      if value >= index && value < end { return nil }
-      if value >= end { return value + delta }
-      return value
-    }
-    if value >= index { return value + delta }
-    return value
+  private static func shiftIndex(_ value: Int, change: IndexChange) -> Int? {
+    change.index(value)
   }
 
   private static func shiftColumnMap(
     _ map: [Int: Set<String>],
-    index: Int,
-    delta: Int,
-    deleteCount: Int
+    change: IndexChange
   ) -> [Int: Set<String>] {
     var result: [Int: Set<String>] = [:]
     for (key, value) in map {
-      if let next = shiftIndex(key, index: index, delta: delta, deleteCount: deleteCount) {
+      if let next = shiftIndex(key, change: change) {
         result[next] = value
       }
     }

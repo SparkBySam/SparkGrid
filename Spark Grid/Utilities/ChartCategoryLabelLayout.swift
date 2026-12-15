@@ -41,6 +41,18 @@ enum ChartCategoryLabelLayout {
     return indexes
   }
 
+  /// Indexes drawn under an axis `plotWidth` wide: every category when the widest label fits
+  /// under each bar, else about six. Eight short names under a wide chart showed only six of
+  /// them (1.10 bug hunt, Dec 8). Long lists are not measured.
+  static func labelIndexes(labels: [String], plotWidth: CGFloat, fontSize: CGFloat) -> [Int] {
+    guard labels.count > 6, labels.count <= 200, plotWidth > 1 else {
+      return labelIndexes(count: labels.count)
+    }
+    let widest = labels.map { measure($0, fontSize: fontSize) }.max() ?? 1
+    let fitting = Int(plotWidth / (widest + 4))
+    return labelIndexes(count: labels.count, desired: max(6, fitting))
+  }
+
   /// Bar center for a plot whose domain is `-0.5 ... (count - 1) + 0.5`.
   static func barCenterX(index: Int, count: Int, plotMinX: CGFloat, plotWidth: CGFloat) -> CGFloat {
     guard count > 0 else { return plotMinX }

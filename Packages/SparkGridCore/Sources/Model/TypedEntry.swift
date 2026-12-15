@@ -1,4 +1,5 @@
 import Foundation
+import NumberFormat
 
 /// Numbers and times typed into a cell the way people write them, read as other spreadsheet
 /// apps read them: `1,234`, `$1,234.50`, `(5)`, `10:30`, `9:05 am`, `25:00`. Each gives the
@@ -19,8 +20,8 @@ public enum TypedEntry {
 
   // MARK: Numbers
 
-  /// `1,234`, `-1,234`, `1,234.5`, `$1,234.50`, `($5)`, `(5)`. A plain number with no comma,
-  /// dollar sign or parentheses is left to the usual reading.
+  /// `1,234`, `-1,234`, `1,234.5`, `$1,234.50`, `($5)`, `(5)`, `€12.50`, `12.50 €`. A plain
+  /// number with no comma, currency symbol or parentheses is left to the usual reading.
   private static func number(_ text: String) -> Reading? {
     var body = Substring(text)
     var negative = false
@@ -31,11 +32,25 @@ public enum TypedEntry {
       negative = true
       body = body.dropFirst()
     }
-    var currency = false
-    if body.hasPrefix("$") {
-      currency = true
+    var symbol: Character?
+    var symbolAfter = false
+    if let first = body.first, CurrencySymbols.all.contains(first) {
+      symbol = first
       body = body.dropFirst()
+    } else if let last = body.last, last != "$", CurrencySymbols.all.contains(last) {
+      // `12.50 €` and `12.50€`, as money is written where the symbol goes last.
+      symbol = last
+      symbolAfter = true
+      body = body.dropLast()
+      while body.last == " " || body.last == "\u{00A0}" || body.last == "\u{202F}" {
+        body = body.dropLast()
+      }
+      if !negative, body.hasPrefix("-") {
+        negative = true
+        body = body.dropFirst()
+      }
     }
+    let currency = symbol != nil
     if !negative, !currency, body.hasPrefix("-") { return nil }
     if currency, !negative, body.hasPrefix("-") {
       negative = true
@@ -48,10 +63,15 @@ public enum TypedEntry {
       return nil
     }
     let value = negative ? -magnitude : magnitude
-    if currency {
-      let code =
-        digits.hasFraction
-        ? "$#,##0.00_);[Red]($#,##0.00)" : "$#,##0_);[Red]($#,##0)"
+    if let symbol {
+      if symbol == "$" {
+        let code =
+          digits.hasFraction
+          ? "$#,##0.00_);[Red]($#,##0.00)" : "$#,##0_);[Red]($#,##0)"
+        return Reading(value: value, formatCode: code, isTime: false)
+      }
+      let choice = CurrencyChoice(symbol: String(symbol), after: symbolAfter)
+      let code = choice.wrap(digits.hasFraction ? "#,##0.00" : "#,##0")
       return Reading(value: value, formatCode: code, isTime: false)
     }
     if grouped {

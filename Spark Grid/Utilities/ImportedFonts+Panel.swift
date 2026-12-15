@@ -11,8 +11,9 @@ extension ImportedFonts {
     panel.allowsMultipleSelection = true
     panel.canChooseDirectories = false
     panel.allowedContentTypes = [.font]
-    panel.message = "Choose font files (.ttf, .otf or .ttc) to use in Spark Grid."
-    panel.prompt = "Add Fonts"
+    panel.message = String(
+      localized: "Choose font files (.ttf, .otf or .ttc) to use in Spark Grid.")
+    panel.prompt = String(localized: "Add Fonts")
     let handle: (NSApplication.ModalResponse) -> Void = { response in
       guard response == .OK else { return }
       done(add(panel.urls))

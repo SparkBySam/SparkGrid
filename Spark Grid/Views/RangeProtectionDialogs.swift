@@ -15,7 +15,7 @@ struct LockRangeDialog: View {
   var body: some View {
     SparkDialog(
       title: "Lock Range",
-      subtitle: viewModel.selectionRange.a1Label,
+      subtitle: "\(viewModel.selectionRange.a1Label)",
       primaryTitle: "Lock",
       primaryDisabled: mismatch,
       onCancel: onDismiss,
@@ -68,7 +68,7 @@ struct RemoveRangeLockDialog: View {
   var body: some View {
     SparkDialog(
       title: "Remove Range Lock",
-      subtitle: lock.name,
+      subtitle: "\(lock.name)",
       primaryTitle: "Remove Lock",
       primaryDisabled: password.isEmpty,
       onCancel: onDismiss,
@@ -112,7 +112,7 @@ struct EditableRangesDialog: View {
   var body: some View {
     SparkDialog(
       title: "Allow Edit Ranges",
-      subtitle: viewModel.activeSheet.name,
+      subtitle: "\(viewModel.activeSheet.name)",
       primaryTitle: "Add \(viewModel.selectionRange.a1Label)",
       primaryDisabled: mismatch || !viewModel.canEditEditableRanges,
       onCancel: onDismiss,
@@ -123,7 +123,7 @@ struct EditableRangesDialog: View {
         SparkDialogGroup {
           ForEach(Array(ranges.enumerated()), id: \.offset) { index, range in
             if index > 0 { SparkDialogDivider() }
-            SparkDialogRow(label: range.name) {
+            SparkDialogRow(label: "\(range.name)") {
               HStack(spacing: 8) {
                 Text(range.ranges.map(\.a1Label).joined(separator: ", "))
                   .font(.system(size: 12))
@@ -190,7 +190,7 @@ struct UnlockEditRangeDialog: View {
   var body: some View {
     SparkDialog(
       title: "Unlock Edit Range",
-      subtitle: range.name,
+      subtitle: "\(range.name)",
       primaryTitle: "Unlock",
       primaryDisabled: password.isEmpty,
       onCancel: onDismiss,

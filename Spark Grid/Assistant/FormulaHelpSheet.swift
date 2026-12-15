@@ -74,13 +74,13 @@ struct FormulaHelpSheet: View {
     switch availability {
     case .unsupported:
       note(
-        "Formula help uses Apple Intelligence, which needs macOS 26 or later on a Mac that "
-          + "supports it. Everything else in Spark Grid works without it.")
+        "Formula help uses Apple Intelligence, which needs macOS 26 or later on a Mac that supports it. Everything else in Spark Grid works without it."
+      )
     case .needsAppleIntelligence(let message):
-      note(message)
+      note("\(message)")
     case .available:
       SparkSegmentedPicker(
-        selection: $mode, options: Mode.allCases.map { ($0, $0.rawValue) }, equalWidths: true)
+        selection: $mode, options: Mode.allCases.map { ($0, $0.localizedName) }, equalWidths: true)
       switch mode {
       case .write: writeContent
       case .explain: explainContent
@@ -128,8 +128,7 @@ struct FormulaHelpSheet: View {
         )
       } else if viewModel.previewResult(of: suggestion.formula).hasPrefix("#") {
         Text(
-          "This gives an error, so it's probably not what you asked for. Try naming the cells, "
-            + "such as \u{201C}total of H12:H15\u{201D}."
+          "This gives an error, so it's probably not what you asked for. Try naming the cells, such as \u{201C}total of H12:H15\u{201D}."
         )
         .font(.system(size: 11))
         .foregroundStyle(Color(nsColor: .systemOrange))
@@ -160,7 +159,7 @@ struct FormulaHelpSheet: View {
     }
   }
 
-  private func note(_ text: String) -> some View {
+  private func note(_ text: LocalizedStringKey) -> some View {
     Text(text)
       .font(.system(size: 11))
       .foregroundStyle(SparkStyle.secondaryLabel)
@@ -197,8 +196,8 @@ struct FormulaHelpSheet: View {
       let first = viewModel.previewResult(of: written.formula)
       if first.hasPrefix("#") {
         let retry = try await FormulaHelper.write(
-          text + "\nYour last answer, \(written.formula), gave \(first). Write a simpler formula "
-            + "that works, such as SUM, AVERAGE or COUNT of the cells asked for.",
+          text
+            + "\nYour last answer, \(written.formula), gave \(first). Write a simpler formula that works, such as SUM, AVERAGE or COUNT of the cells asked for.",
           cell: cell, context: context)
         let again = FormulaHelper.Suggestion(
           formula: tidied(retry.formula), explanation: tidied(retry.explanation))

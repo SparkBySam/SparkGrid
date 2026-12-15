@@ -72,7 +72,7 @@ extension WorkbookDocument {
     let done = paste(
       text, at: CellAddress(row: n.minRow, col: n.minCol), copiedFrom: nil,
       undoManager: undoManager)
-    undoManager?.setActionName("Text to Columns")
+    undoManager?.setActionName(String(localized: "Text to Columns"))
     return done
   }
 
@@ -125,7 +125,7 @@ extension WorkbookDocument {
     }
     copy.activeSheet = sheet
     replaceRebuilding(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Remove Duplicates")
+    undoManager?.setActionName(String(localized: "Remove Duplicates"))
     return repeats.count
   }
 }

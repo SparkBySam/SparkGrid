@@ -28,7 +28,10 @@ extension SpreadsheetViewModel {
   ) -> String? {
     guard let lines = SparklineGroup.layout(data: data, locations: locations) else {
       return
-        "Choose one cell for a single row or column of data, or a row or column of cells with one cell for each row or column of data."
+        String(
+          localized:
+            "Choose one cell for a single row or column of data, or a row or column of cells with one cell for each row or column of data."
+        )
     }
     var placed = lines
     if let dataSheet, dataSheet != activeSheet.name {

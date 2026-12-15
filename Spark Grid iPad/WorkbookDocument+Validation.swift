@@ -28,7 +28,8 @@ extension WorkbookDocument {
     _ parts: DataValidationRule.Parts?, on range: CellRange, undoManager: UndoManager?
   ) {
     guard refusal([range], structural: true) == nil else { return }
-    var rules = DropdownLists.removingRules(from: activeSheet.fileExtras.dataValidations, in: [range])
+    var rules = DropdownLists.removingRules(
+      from: activeSheet.fileExtras.dataValidations, in: [range])
     if let parts { rules.append(DataValidationRule(ranges: [range], parts: parts)) }
     guard rules != activeSheet.fileExtras.dataValidations else { return }
     var copy = workbook
@@ -215,23 +216,24 @@ struct ValidationQuestion: Identifiable {
   var title: String {
     if !parts.errorTitle.isEmpty { return parts.errorTitle }
     switch parts.alertStyle {
-    case .stop: return "That entry isn't allowed here"
-    case .warning: return "Keep this entry?"
-    case .information: return "That entry doesn't match the rule"
+    case .stop: return String(localized: "That entry isn't allowed here")
+    case .warning: return String(localized: "Keep this entry?")
+    case .information: return String(localized: "That entry doesn't match the rule")
     }
   }
 
   var message: String {
     let rule =
       parts.error.isEmpty
-      ? "It doesn't match the rule for this cell." : parts.error
+      ? String(localized: "It doesn't match the rule for this cell.") : parts.error
     let body: String
     switch parts.alertStyle {
     case .stop: body = rule
-    case .warning: body = parts.errorTitle.isEmpty ? rule : rule + " Keep it anyway?"
-    case .information: body = rule + " It's kept unless you cancel."
+    case .warning:
+      body = parts.errorTitle.isEmpty ? rule : rule + String(localized: " Keep it anyway?")
+    case .information: body = rule + String(localized: " It's kept unless you cancel.")
     }
-    return "\"\(entry)\" in \(address.a1)\n\n" + body
+    return String(localized: "\"\(entry)\" in \(address.a1)\n\n") + body
   }
 
   var keepTitle: String { parts.alertStyle == .warning ? "Keep" : "OK" }

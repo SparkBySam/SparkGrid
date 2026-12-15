@@ -331,7 +331,7 @@ public nonisolated enum FormulaRewriter {
   /// Shifts a range as a whole. Inserts move each end on its own. A delete becomes `#REF!` only
   /// when every row (or column) of the range is deleted; otherwise the range shrinks by the
   /// deleted rows inside it, even when a deleted row is its first or last one.
-  private static func shiftRange(
+  static func shiftRange(
     _ start: FormulaRef,
     _ end: FormulaRef,
     formulaSheetName: String,
@@ -390,7 +390,7 @@ public nonisolated enum FormulaRewriter {
     return (s, e)
   }
 
-  private static func shiftRef(
+  static func shiftRef(
     _ ref: FormulaRef,
     formulaSheetName: String,
     mutatedSheetName: String,

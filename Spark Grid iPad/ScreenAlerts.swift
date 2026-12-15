@@ -20,10 +20,11 @@ struct FontsAddedAlert: ViewModifier {
 
   private var message: String {
     guard let families, !families.isEmpty else {
-      return "Those files aren't fonts Spark Grid can use. Try .ttf, .otf or .ttc files."
+      return String(
+        localized: "Those files aren't fonts Spark Grid can use. Try .ttf, .otf or .ttc files.")
     }
     let verb = families.count == 1 ? "is" : "are"
-    return "\(families.joined(separator: ", ")) \(verb) in the font menu now."
+    return String(localized: "\(families.joined(separator: ", ")) \(verb) in the font menu now.")
   }
 }
 

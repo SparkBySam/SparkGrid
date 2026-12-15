@@ -78,23 +78,29 @@ struct AutosaveStatusView: View {
 
   private var helpText: String {
     if store.isCalculatingForSave {
-      return "Saving — working out every formula's result to keep in the file"
+      return String(localized: "Saving — working out every formula's result to keep in the file")
     }
     if !settings.autosaveEnabled {
-      return "Autosave is off — click for settings"
+      return String(localized: "Autosave is off — click for settings")
     }
     if store.isAutosaving {
-      return "Autosaving…"
+      return String(localized: "Autosaving…")
     }
     if !store.hasOpenFile {
-      return "Save this document to enable autosave"
+      return String(localized: "Save this document to enable autosave")
     }
     if store.isDirty {
       return
-        "Unsaved changes — autosaves \(AppSettings.label(forInterval: settings.autosaveIntervalSeconds).lowercased())"
+        String(
+          localized:
+            "Unsaved changes — autosaves \(AppSettings.label(forInterval: settings.autosaveIntervalSeconds).lowercased())"
+        )
     }
     return
-      "All changes saved — autosaves \(AppSettings.label(forInterval: settings.autosaveIntervalSeconds).lowercased())"
+      String(
+        localized:
+          "All changes saved — autosaves \(AppSettings.label(forInterval: settings.autosaveIntervalSeconds).lowercased())"
+      )
   }
 }
 

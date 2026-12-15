@@ -25,8 +25,8 @@ struct ProtectSheetView: View {
             Text("The passwords don't match.").foregroundStyle(.red)
           } else {
             Text(
-              "Locked cells, rows, columns and formatting on \(sheetName) can't be changed. "
-                + "Protection guards against mistakes; it doesn't encrypt the file.")
+              "Locked cells, rows, columns and formatting on \(sheetName) can't be changed. Protection guards against mistakes; it doesn't encrypt the file."
+            )
           }
         }
         Section {
@@ -43,8 +43,8 @@ struct ProtectSheetView: View {
           Text("Still Allow")
         } footer: {
           Text(
-            "To leave some cells open for typing, select them and choose Tools › Protection › "
-              + "Unlock Selected Cells before protecting.")
+            "To leave some cells open for typing, select them and choose Tools › Protection › Unlock Selected Cells before protecting."
+          )
         }
       }
       .navigationBarBackButtonHidden(true)

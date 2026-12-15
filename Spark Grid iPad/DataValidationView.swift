@@ -25,22 +25,23 @@ struct DataValidationView: View {
   }
 
   private static let kinds: [(DataValidationRule.Kind, String)] = [
-    (.whole, "Whole Number"), (.decimal, "Decimal"), (.date, "Date"), (.time, "Time"),
+    (.whole, "Whole Number"), (.decimal, String(localized: "Decimal")),
+    (.date, String(localized: "Date")), (.time, String(localized: "Time")),
     (.textLength, "Text Length"), (.custom, "Formula"),
   ]
 
   private static let comparisons: [(DataValidationRule.Comparison, String)] = [
-    (.between, "Between"), (.notBetween, "Not Between"), (.equal, "Equal To"),
+    (.between, String(localized: "Between")), (.notBetween, "Not Between"), (.equal, "Equal To"),
     (.notEqual, "Not Equal To"), (.greaterThan, "Greater Than"), (.lessThan, "Less Than"),
     (.greaterThanOrEqual, "At Least"), (.lessThanOrEqual, "At Most"),
   ]
 
   private var hint: String {
     switch parts.kind {
-    case .date: "1/1/2026 or =TODAY()"
-    case .time: "9:00"
-    case .custom: "=A1>0"
-    default: "A number or =B1"
+    case .date: String(localized: "1/1/2026 or =TODAY()")
+    case .time: String(localized: "9:00")
+    case .custom: String(localized: "=A1>0")
+    default: String(localized: "A number or =B1")
     }
   }
 

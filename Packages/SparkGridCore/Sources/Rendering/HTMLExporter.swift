@@ -43,14 +43,93 @@ public nonisolated enum HTMLExporter {
       }
       let pages = printPages(sheet)
       if pages.isEmpty { html += "<p>(empty)</p>\n" }
-      for (page, block) in pages.enumerated() {
-        if page > 0 { html += "<div class=\"page\"></div>\n" }
-        html += table(
-          sheet, index: index, presentation: presentation, rows: block.rows,
-          columns: block.columns)
+      var first = true
+      for block in pages {
+        for part in titledParts(sheet, index: index, presentation: presentation, rows: block.rows) {
+          if !first { html += "<div class=\"page\"></div>\n" }
+          first = false
+          if let titles = part.titles {
+            html += table(
+              sheet, index: index, presentation: presentation, rows: titles,
+              columns: block.columns)
+          }
+          html += table(
+            sheet, index: index, presentation: presentation, rows: part.rows,
+            columns: block.columns)
+        }
       }
     }
     return html + "</body></html>\n"
+  }
+
+  /// Copied cells as an HTML table, put on the clipboard beside the plain text so Mail, Notes,
+  /// Pages and Keynote paste a table with the cells' formats rather than tab-separated text
+  /// (1.10 bug hunt round two, P1). Styles are inline, as pasted HTML keeps no style sheet.
+  /// `results` are the formula values the app has already worked out. Nil past
+  /// `clipboardMaxCells`.
+  public static let clipboardMaxCells = 20_000
+
+  public static func clipboardTable(
+    _ workbook: Workbook, sheet index: Int, range: CellRange,
+    results: [CellAddress: CellValue], skippingRow: (Int) -> Bool = { _ in false }
+  ) -> String? {
+    guard workbook.sheets.indices.contains(index) else { return nil }
+    let n = range.normalized
+    guard (n.maxRow - n.minRow + 1) * (n.maxCol - n.minCol + 1) <= clipboardMaxCells else {
+      return nil
+    }
+    let presentation = PreviewPresentation(
+      workbook: workbook, results: [index: results], skipped: false, resultsFirst: true)
+    let body = table(
+      workbook.sheets[index], index: index, presentation: presentation,
+      rows: n.minRow...n.maxRow, columns: n.minCol...n.maxCol, skippingRow: skippingRow,
+      inline: true)
+    return "<html><head><meta charset=\"utf-8\"><meta name=\"generator\" content=\"Spark Grid\">"
+      + "</head><body>\(body)</body></html>"
+  }
+
+  /// The height of a page's cells when printing, in points: US Letter, the shorter of the usual
+  /// papers, less the page insets and room for a sheet's name.
+  static let printedPageHeight: Double = 792 - 72 - 40
+
+  /// A page's rows with the sheet's rows to repeat on top (P2). The page formatter does not repeat
+  /// a table's header on later pages, so a sheet with rows to repeat is cut into parts that each
+  /// fit on a page, each starting a page with the titles. Rows are measured as drawn: 22 points,
+  /// more for large text. Without rows to repeat, the block prints as one part, as before.
+  static func titledParts(
+    _ sheet: Sheet, index: Int, presentation: PreviewPresentation, rows: ClosedRange<Int>
+  ) -> [(titles: ClosedRange<Int>?, rows: ClosedRange<Int>)] {
+    guard let titles = sheet.fileExtras.printTitleRows,
+      titles.upperBound < rows.upperBound
+    else { return [(nil, rows)] }
+    let lastCol = max(0, sheet.maxPopulatedColumn)
+    func height(_ row: Int) -> Double {
+      guard !sheet.isRowHidden(row) else { return 0 }
+      var size = 12.0
+      for col in 0...min(lastCol, 200) {
+        let address = CellAddress(row: row, col: col)
+        guard sheet.cells[address] != nil else { continue }
+        size = max(size, presentation.style(sheet: index, at: address, darkMode: false).fontSize)
+      }
+      return max(22, size * 1.25 + 8)
+    }
+    let titleHeight = titles.reduce(0) { $0 + height($1) }
+    var parts: [(titles: ClosedRange<Int>?, rows: ClosedRange<Int>)] = []
+    var start = rows.lowerBound
+    while start <= rows.upperBound {
+      // The titles go on top once the part starts below them.
+      let repeats = start > titles.upperBound
+      var room = printedPageHeight - (repeats ? titleHeight : 0)
+      var end = start
+      room -= height(start)
+      while end < rows.upperBound, room - height(end + 1) >= 0 {
+        end += 1
+        room -= height(end)
+      }
+      parts.append((repeats ? titles : nil, start...end))
+      start = end + 1
+    }
+    return parts
   }
 
   /// The pages a sheet prints on: its print area (or filled part) cut at the manual breaks,
@@ -84,11 +163,12 @@ public nonisolated enum HTMLExporter {
 
   private static func table(
     _ sheet: Sheet, index: Int, presentation: PreviewPresentation,
-    rows: ClosedRange<Int>? = nil, columns columnRange: ClosedRange<Int>? = nil
+    rows: ClosedRange<Int>? = nil, columns columnRange: ClosedRange<Int>? = nil,
+    skippingRow: (Int) -> Bool = { _ in false }, inline: Bool = false
   ) -> String {
     let lastRow = sheet.maxPopulatedRow
     let lastCol = sheet.maxPopulatedColumn
-    guard lastRow >= 0, lastCol >= 0 else { return "<p>(empty)</p>\n" }
+    guard (lastRow >= 0 && lastCol >= 0) || rows != nil else { return "<p>(empty)</p>\n" }
     let rowRange = rows ?? 0...lastRow
     let colRange = columnRange ?? 0...lastCol
     // Each merged block: its top-left cell spans it; the others are left out.
@@ -110,20 +190,27 @@ public nonisolated enum HTMLExporter {
       }
     }
     let columns = colRange.filter { !sheet.isColumnHidden($0) }
-    var out = "<table><colgroup>"
+    // A copy has no style sheet: the table and each cell carry what the page's styles give.
+    let cellBase =
+      inline ? ["border:1px solid #d9d9d9", "padding:2px 6px", "white-space:nowrap"] : []
+    var out =
+      inline
+      ? "<table style=\"border-collapse:collapse;font:13px -apple-system,Helvetica,Arial,"
+        + "sans-serif\"><colgroup>"
+      : "<table><colgroup>"
     for col in columns {
       let width = presentation.columnWidth(
         sheet: index, column: col, default: Double(Workbook.defaultColumnWidth))
       out += "<col style=\"width:\(Int(width.rounded()))px\">"
     }
     out += "</colgroup>\n"
-    for row in rowRange where !sheet.isRowHidden(row) {
+    for row in rowRange where !sheet.isRowHidden(row) && !skippingRow(row) {
       out += "<tr>"
       for col in columns {
         let address = CellAddress(row: row, col: col)
         if covered.contains(address) { continue }
         let style = presentation.style(sheet: index, at: address, darkMode: false)
-        var css: [String] = []
+        var css = cellBase
         switch style.alignment {
         case .center: css.append("text-align:center")
         case .right: css.append("text-align:right")
@@ -135,7 +222,9 @@ public nonisolated enum HTMLExporter {
         if let fill = style.fill { css.append("background:\(hex(fill))") }
         if let text = style.textColor { css.append("color:\(hex(text))") }
         var attributes = ""
-        if style.isError { attributes += " class=\"e\"" }
+        if style.isError {
+          if inline { css.append("color:#c0392b") } else { attributes += " class=\"e\"" }
+        }
         if let span = spans[address] {
           if span.rows > 1 { attributes += " rowspan=\"\(span.rows)\"" }
           if span.cols > 1 { attributes += " colspan=\"\(span.cols)\"" }

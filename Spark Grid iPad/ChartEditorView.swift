@@ -64,7 +64,8 @@ struct ChartEditorView: View {
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(
                   kind == option ? SparkColors.amber.opacity(0.2) : Color.clear,
-                  in: RoundedRectangle(cornerRadius: 8))
+                  in: RoundedRectangle(cornerRadius: 8)
+                )
                 .overlay(
                   RoundedRectangle(cornerRadius: 8).stroke(
                     kind == option ? SparkColors.amber : Color.secondary.opacity(0.3)))
@@ -145,7 +146,7 @@ struct ChartEditorView: View {
     chart.extraValueColumns = Array(valueColumns.dropFirst())
     chart.showsLegend = legend
     chart.showsGridlines = gridlines
-    if chart.title.isEmpty { chart.title = "\(kind.title) Chart" }
+    if chart.title.isEmpty { chart.title = String(localized: "\(kind.title) Chart") }
     onSave(chart)
   }
 

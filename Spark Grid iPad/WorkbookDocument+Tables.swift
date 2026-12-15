@@ -52,7 +52,7 @@ extension WorkbookDocument {
     copy.activeSheet = sheet
     let headers = filled.map { CellAddress(row: n.minRow, col: n.minCol + $0.column) }
     replaceKeepingCells(with: copy, changed: headers, undoManager: undoManager)
-    undoManager?.setActionName("Create Table")
+    undoManager?.setActionName(String(localized: "Create Table"))
     return true
   }
 
@@ -78,7 +78,7 @@ extension WorkbookDocument {
       CellAddress(row: n.minRow, col: n.minCol + $0.column)
     }
     replaceKeepingCells(with: copy, changed: headers, undoManager: undoManager)
-    undoManager?.setActionName("Remove Table")
+    undoManager?.setActionName(String(localized: "Remove Table"))
   }
 
   func tableStyleName(at index: Int) -> String? {
@@ -94,7 +94,7 @@ extension WorkbookDocument {
     var copy = workbook
     copy.activeSheet.fileExtras.tables[index].xml = xml
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Table Style")
+    undoManager?.setActionName(String(localized: "Table Style"))
   }
 
   /// Fills every other row of the selection, under its header row when it has one.

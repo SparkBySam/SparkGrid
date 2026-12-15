@@ -198,8 +198,10 @@ extension XLSXCodec {
       }
     }
     let seriesInner: String
+    // Gridlines across the value axis only, as Spark Grid draws them: other apps showed
+    // vertical lines too when the category axis had them (1.10 bug hunt, Dec 8).
     var axes = """
-      \(axisXML(tag: "c:catAx", id: "1", position: "b", cross: "2", title: chart.categoryAxisTitle, gridlines: chart.showsGridlines))
+      \(axisXML(tag: "c:catAx", id: "1", position: "b", cross: "2", title: chart.categoryAxisTitle, gridlines: false))
       \(axisXML(tag: "c:valAx", id: "2", position: "l", cross: "1", title: chart.valueAxisTitle, gridlines: chart.showsGridlines))
       """
     switch chart.kind {

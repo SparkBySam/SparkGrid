@@ -12,10 +12,10 @@ struct ValidationAlertSheet: View {
 
   var body: some View {
     SparkDialog(
-      title: title,
+      title: "\(title)",
       subtitle: "\(shownEntry) in \(cell)",
       primaryTitle: parts.alertStyle == .warning ? "Keep" : "OK",
-      cancelTitle: cancelTitle,
+      cancelTitle: cancelTitle.map { (text: String) -> LocalizedStringKey in "\(text)" },
       onCancel: { onAnswer(false) },
       onPrimary: { onAnswer(parts.alertStyle != .stop) },
       leading: { EmptyView() },
@@ -35,20 +35,22 @@ struct ValidationAlertSheet: View {
   private var title: String {
     if !parts.errorTitle.isEmpty { return parts.errorTitle }
     switch parts.alertStyle {
-    case .stop: return "That entry isn't allowed here"
-    case .warning: return "Keep this entry?"
-    case .information: return "That entry doesn't match the rule"
+    case .stop: return String(localized: "That entry isn't allowed here")
+    case .warning: return String(localized: "Keep this entry?")
+    case .information: return String(localized: "That entry doesn't match the rule")
     }
   }
 
   private var message: String {
     let rule =
       parts.error.isEmpty
-      ? "It doesn't match the rule for this cell (Data › Data Validation)." : parts.error
+      ? String(localized: "It doesn't match the rule for this cell (Data › Data Validation).")
+      : parts.error
     switch parts.alertStyle {
     case .stop: return rule
-    case .warning: return parts.errorTitle.isEmpty ? rule : rule + " Keep it anyway?"
-    case .information: return rule + " It's kept unless you cancel."
+    case .warning:
+      return parts.errorTitle.isEmpty ? rule : rule + String(localized: " Keep it anyway?")
+    case .information: return rule + String(localized: " It's kept unless you cancel.")
     }
   }
 

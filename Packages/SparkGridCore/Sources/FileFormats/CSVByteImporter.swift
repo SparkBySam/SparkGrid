@@ -125,6 +125,8 @@ nonisolated struct CSVByteParser {
   private var joinsBefore: [UInt32: Bool] = [:]
   private let percentFormat: SharedCellFormat
   private let currencyFormat: SharedCellFormat
+  /// One shared format per date format code met, such as `yyyy-mm-dd`.
+  private var dateFormats: [String: SharedCellFormat] = [:]
 
   /// ASCII bytes `trimmingCharacters(in: .whitespacesAndNewlines)` removes: tab to return, space.
   @inline(__always) private static func isTrimmed(_ byte: UInt8) -> Bool {
@@ -157,8 +159,16 @@ nonisolated struct CSVByteParser {
       // A BOM with an accent joined to it is not stripped by the text path.
       if index < count, bytes[index] >= 0xC0 { return nil }
     }
-    guard let detected = detectDelimiter(from: index) else { return nil }
-    delimiter = detected
+    if let named = CSVCodec.separatorLine(
+      UnsafeBufferPointer(start: bytes + index, count: min(16, count - index)))
+    {
+      // The `sep=` line names the separator and is not part of the data.
+      delimiter = named.delimiter
+      index += named.length
+    } else {
+      guard let detected = detectDelimiter(from: index) else { return nil }
+      delimiter = detected
+    }
     cells.reserveCapacity(estimatedCells(from: index))
     return parse(from: index)
   }
@@ -375,14 +385,38 @@ nonisolated struct CSVByteParser {
       emittedPastLimit = true
       return true
     }
+    if value.utf8.first == 48, CSVCodec.isZeroLedDigits(value) {
+      var cell = Cell(raw: value)
+      cell.isText = true
+      cells[CellAddress(row: row, col: col)] = cell
+      return true
+    }
+    if value.utf8.first == 40, let negative = CSVCodec.accountingNegative(value) {
+      cells[CellAddress(row: row, col: col)] = Cell(
+        raw: negative.raw, sharedFormat: negative.currency ? currencyFormat : nil)
+      return true
+    }
     var format: SharedCellFormat?
     // Checked on the trimmed text: a no-break space after "5%" is trimmed off too.
     if value.utf8.last == 37 || value.utf8.first == 36,
       let inferred = CSVCodec.inferredFormat(for: value)
     {
       format = inferred.numberFormat == .percent ? percentFormat : currencyFormat
+    } else if let date = CSVCodec.inferredDate(value) {
+      let code = date.format.formatCode ?? ""
+      let shared = dateFormats[code] ?? SharedCellFormat.intern(date.format)
+      dateFormats[code] = shared
+      cells[CellAddress(row: row, col: col)] = Cell(raw: date.raw, sharedFormat: shared)
+      return true
     }
-    cells[CellAddress(row: row, col: col)] = Cell(raw: value, sharedFormat: format)
+    var raw = value
+    if format == nil, lower > 0 || upper < length || value.utf8.count != slice.count,
+      let field = String(checkedUTF8: UnsafeBufferPointer(start: start, count: length))
+    {
+      // Text keeps the spaces at its ends, as `CSVCodec.importCSV` does.
+      raw = CSVCodec.keptText(field, trimmed: value)
+    }
+    cells[CellAddress(row: row, col: col)] = Cell(raw: raw, sharedFormat: format)
     return true
   }
 

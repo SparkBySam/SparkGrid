@@ -24,17 +24,26 @@ struct SpreadsheetViewCommands: Commands {
       Button {
         viewModel?.freezePanesOrExplain(.rows)
       } label: {
-        Text(viewModel?.freezeRowsTitle ?? "Freeze up to row 1")
+        Text(viewModel?.freezeRowsTitle ?? String(localized: "Freeze up to row 1"))
       }
       .disabled(viewModel == nil)
       Button {
         viewModel?.freezePanesOrExplain(.columns)
       } label: {
-        Text(viewModel?.freezeColumnsTitle ?? "Freeze up to column A")
+        Text(viewModel?.freezeColumnsTitle ?? String(localized: "Freeze up to column A"))
       }
       .disabled(viewModel == nil)
       Button("Unfreeze Panes") { viewModel?.unfreezePanes() }
         .disabled(viewModel?.hasFrozenPanes != true)
+      Divider()
+      // Ticked while the sheet shows its gridlines; saved with the sheet (X2).
+      Toggle(
+        "Gridlines",
+        isOn: Binding(
+          get: { viewModel?.showsGridlines ?? true },
+          set: { _ in viewModel?.toggleGridlines() })
+      )
+      .disabled(viewModel == nil)
       Divider()
       Button("Zoom In") { viewModel?.zoomIn() }
         .hotkey(.zoomIn, settings)

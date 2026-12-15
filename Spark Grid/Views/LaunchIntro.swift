@@ -86,147 +86,227 @@ enum ReleaseNotes {
   }
 
   static let all: [String: [Item]] = [
+    "1.10": [
+      Item(
+        symbol: "eurosign.circle", title: String(localized: "Your currency, your number style"),
+        detail:
+          String(
+            localized:
+              "The Currency button uses your Mac's currency, and numbers show the way your region writes them, such as 1 234,50 €. Pick another symbol and its side in Settings › General or Format Cells."
+          )),
+      Item(
+        symbol: "arrow.up.and.down.and.arrow.left.and.right",
+        title: String(localized: "Move and delete with ease"),
+        detail:
+          String(
+            localized:
+              "Drag whole rows or columns to a new place, or delete just the selected cells and shift the rest up or left. Formulas follow. Shift-click selects everything between two cells, columns or rows."
+          )),
+      Item(
+        symbol: "arrow.left.arrow.right", title: String(localized: "Smoother with other apps"),
+        detail:
+          String(
+            localized:
+              "CSV files keep leading zeros, spaces, dates and negative amounts. Copied cells paste into Mail and Pages as a table. Printing includes charts and pictures, and repeats title rows on every page."
+          )),
+    ],
     "1.9": [
       Item(
         symbol: "wand.and.stars", title: "Flash Fill",
         detail:
-          "Type one or two results beside your data and choose Data › Flash Fill (⌘E): "
-          + "Spark Grid fills the rest of the column when the pattern is clear, such as last "
-          + "names, initials or two columns joined."),
+          String(
+            localized:
+              "Type one or two results beside your data and choose Data › Flash Fill (⌘E): Spark Grid fills the rest of the column when the pattern is clear, such as last names, initials or two columns joined."
+          )),
       Item(
-        symbol: "clock.arrow.circlepath", title: "See what changed",
+        symbol: "clock.arrow.circlepath", title: String(localized: "See what changed"),
         detail:
-          "The clock button beside autosave opens earlier versions. Preview one to see every "
-          + "changed cell shaded, step through them, and restore it in one step."),
+          String(
+            localized:
+              "The clock button beside autosave opens earlier versions. Preview one to see every changed cell shaded, step through them, and restore it in one step."
+          )),
       Item(
-        symbol: "snowflake", title: "Freeze, Comment and Zoom in the toolbar",
+        symbol: "snowflake", title: String(localized: "Freeze, Comment and Zoom in the toolbar"),
         detail:
-          "Freeze rows and columns, add a comment and zoom from the toolbar. Sheet › Duplicate "
-          + "Sheet copies a sheet, and the menus are tidier."),
+          String(
+            localized:
+              "Freeze rows and columns, add a comment and zoom from the toolbar. Sheet › Duplicate Sheet copies a sheet, and the menus are tidier."
+          )),
       Item(
-        symbol: "doc.text", title: "Big CSV files open fast",
+        symbol: "doc.text", title: String(localized: "Big CSV files open fast"),
         detail:
-          "A large CSV shows its first rows at once while the rest loads, uses far less "
-          + "memory, and can be cancelled."),
+          String(
+            localized:
+              "A large CSV shows its first rows at once while the rest loads, uses far less memory, and can be cancelled."
+          )),
       Item(
-        symbol: "accessibility", title: "VoiceOver in the grid",
+        symbol: "accessibility", title: String(localized: "VoiceOver in the grid"),
         detail:
-          "VoiceOver reads the selected cell's address, what it shows and its formula as you "
-          + "move, and names the sheet tabs and headers."),
+          String(
+            localized:
+              "VoiceOver reads the selected cell's address, what it shows and its formula as you move, and names the sheet tabs and headers."
+          )),
       Item(
-        symbol: "eye", title: "Blue text you can read",
+        symbol: "eye", title: String(localized: "Blue text you can read"),
         detail:
-          "Blue text, such as the Input style's, is shown lighter in dark mode or darker on a "
-          + "dark fill until it reads clearly. Your file keeps its colors."),
+          String(
+            localized:
+              "Blue text, such as the Input style's, is shown lighter in dark mode or darker on a dark fill until it reads clearly. Your file keeps its colors."
+          )),
       Item(
-        symbol: "function", title: "More formulas work as in other apps",
+        symbol: "function", title: String(localized: "More formulas work as in other apps"),
         detail:
-          "SUM((A1:A3,C1:C3)) and other unions, CELL's format and width, ISFORMULA of a range, "
-          + "text lengths counted the same way, and names that are formulas updating when "
-          + "the cells they read change."),
+          String(
+            localized:
+              "SUM((A1:A3,C1:C3)) and other unions, CELL's format and width, ISFORMULA of a range, text lengths counted the same way, and names that are formulas updating when the cells they read change."
+          )),
       Item(
-        symbol: "square.and.arrow.down", title: "Saving keeps every result",
+        symbol: "square.and.arrow.down", title: String(localized: "Saving keeps every result"),
         detail:
-          "A big workbook saved right after a sort still keeps every formula's result in the "
-          + "file, and every window asks before closing with unsaved changes."),
+          String(
+            localized:
+              "A big workbook saved right after a sort still keeps every formula's result in the file, and every window asks before closing with unsaved changes."
+          )),
     ],
     "1.8": [
       Item(
-        symbol: "paintpalette", title: "Cell styles",
+        symbol: "paintpalette", title: String(localized: "Cell styles"),
         detail:
-          "Format › Cell Styles gives cells a ready-made look in one step: Good, Bad, Neutral, "
-          + "Input, Output, Note, headings, Title, Total and more."),
+          String(
+            localized:
+              "Format › Cell Styles gives cells a ready-made look in one step: Good, Bad, Neutral, Input, Output, Note, headings, Title, Total and more."
+          )),
       Item(
-        symbol: "text.cursor", title: "Typing suggestions",
+        symbol: "text.cursor", title: String(localized: "Typing suggestions"),
         detail:
-          "Start typing text that is already in the column and Spark Grid offers the rest. Press "
-          + "Return to take it. Turn it off in Settings › General › Typing."),
+          String(
+            localized:
+              "Start typing text that is already in the column and Spark Grid offers the rest. Press Return to take it. Turn it off in Settings › General › Typing."
+          )),
       Item(
-        symbol: "number", title: "Numbers fit their column",
+        symbol: "number", title: String(localized: "Numbers fit their column"),
         detail:
-          "A long number is rounded to fit its cell instead of running into the next one. The "
-          + "cell keeps every digit."),
+          String(
+            localized:
+              "A long number is rounded to fit its cell instead of running into the next one. The cell keeps every digit."
+          )),
       Item(
-        symbol: "calendar", title: "Dates stay as you typed them",
-        detail: "Type 11/28 and the cell shows 11/28, still a real date for sorting and math."),
+        symbol: "calendar", title: String(localized: "Dates stay as you typed them"),
+        detail: String(
+          localized: "Type 11/28 and the cell shows 11/28, still a real date for sorting and math.")
+      ),
       Item(
-        symbol: "pencil", title: "Rename from the title bar",
+        symbol: "pencil", title: String(localized: "Rename from the title bar"),
         detail:
-          "Click a workbook's name in its window title to rename it or move it to another "
-          + "folder. File › Rename… and Move To… do the same."),
+          String(
+            localized:
+              "Click a workbook's name in its window title to rename it or move it to another folder. File › Rename… and Move To… do the same."
+          )),
       Item(
-        symbol: "arrow.left.and.right", title: "Smoother column resizing",
-        detail: "Cells redraw at the new width as soon as you drag a column's edge."),
+        symbol: "arrow.left.and.right", title: String(localized: "Smoother column resizing"),
+        detail: String(
+          localized: "Cells redraw at the new width as soon as you drag a column's edge.")),
       Item(
-        symbol: "line.3.horizontal.decrease.circle", title: "Filters keep your selection",
+        symbol: "line.3.horizontal.decrease.circle",
+        title: String(localized: "Filters keep your selection"),
         detail:
-          "Clear a filter and only the cells you had selected stay selected, not the rows "
-          + "that come back."),
+          String(
+            localized:
+              "Clear a filter and only the cells you had selected stay selected, not the rows that come back."
+          )),
     ],
     "1.7": [
       Item(
-        symbol: "function", title: "Over 200 new functions",
+        symbol: "function", title: String(localized: "Over 200 new functions"),
         detail:
-          "SUBTOTAL, AGGREGATE, LAMBDA, MAP, GROUPBY, PIVOTBY, LINEST, the statistics tests and "
-          + "distributions, bonds, CONVERT, complex numbers and more, each checked against "
-          + "another app's answers."),
+          String(
+            localized:
+              "SUBTOTAL, AGGREGATE, LAMBDA, MAP, GROUPBY, PIVOTBY, LINEST, the statistics tests and distributions, bonds, CONVERT, complex numbers and more, each checked against another app's answers."
+          )),
       Item(
         symbol: "sparkles", title: "Formula Help",
         detail:
-          "Insert › Formula Help writes a formula from a sentence or explains one, and Insert › "
-          + "Chart makes a chart from a description, with Apple Intelligence on your Mac."),
+          String(
+            localized:
+              "Insert › Formula Help writes a formula from a sentence or explains one, and Insert › Chart makes a chart from a description, with Apple Intelligence on your Mac."
+          )),
       Item(
-        symbol: "chart.bar.xaxis", title: "New charts and trendlines",
+        symbol: "chart.bar.xaxis", title: String(localized: "New charts and trendlines"),
         detail:
-          "Horizontal, stacked and doughnut charts, and trendlines with their equation and R²."),
+          String(
+            localized:
+              "Horizontal, stacked and doughnut charts, and trendlines with their equation and R².")
+      ),
       Item(
         symbol: "chart.xyaxis.line", title: "Sparklines",
-        detail: "Insert › Sparklines puts a small line, column or win/loss chart in a cell."),
+        detail: String(
+          localized: "Insert › Sparklines puts a small line, column or win/loss chart in a cell.")),
       Item(
         symbol: "scope", title: "Goal Seek",
-        detail: "Data › Goal Seek finds the input that gives a formula the result you want."),
+        detail: String(
+          localized: "Data › Goal Seek finds the input that gives a formula the result you want.")),
       Item(
-        symbol: "square.and.arrow.down", title: "More ways to save",
+        symbol: "square.and.arrow.down", title: String(localized: "More ways to save"),
         detail:
-          "Save as OpenDocument (.ods) with every sheet, formula and format, as tab-separated "
-          + "text, or as a web page."),
+          String(
+            localized:
+              "Save as OpenDocument (.ods) with every sheet, formula and format, as tab-separated text, or as a web page."
+          )),
       Item(
-        symbol: "keyboard", title: "Your own shortcuts",
-        detail: "Every command's shortcut can be changed in Settings › Shortcuts."),
+        symbol: "keyboard", title: String(localized: "Your own shortcuts"),
+        detail: String(
+          localized: "Every command's shortcut can be changed in Settings › Shortcuts.")),
       Item(
-        symbol: "exclamationmark.triangle", title: "No surprises with unknown functions",
+        symbol: "exclamationmark.triangle",
+        title: String(localized: "No surprises with unknown functions"),
         detail:
-          "A file with functions Spark Grid can't calculate says which when it opens, and can "
-          + "keep a copy of the original."),
+          String(
+            localized:
+              "A file with functions Spark Grid can't calculate says which when it opens, and can keep a copy of the original."
+          )),
       Item(
         symbol: "clock.arrow.circlepath", title: "Version history",
         detail:
-          "File › Browse Versions shows earlier versions of a workbook to open or restore."),
+          String(
+            localized:
+              "File › Browse Versions shows earlier versions of a workbook to open or restore.")),
       Item(
-        symbol: "checkmark.shield", title: "Data validation",
+        symbol: "checkmark.shield", title: String(localized: "Data validation"),
         detail:
-          "Data › Data Validation limits what cells may hold, with a warning or a stop."),
+          String(
+            localized:
+              "Data › Data Validation limits what cells may hold, with a warning or a stop.")),
       Item(
-        symbol: "rectangle.on.rectangle", title: "Formulas across sheets",
+        symbol: "rectangle.on.rectangle", title: String(localized: "Formulas across sheets"),
         detail:
-          "While writing a formula, click another sheet's tab and its cells to use them."),
+          String(
+            localized:
+              "While writing a formula, click another sheet's tab and its cells to use them.")),
       Item(
-        symbol: "calendar", title: "Smarter typing",
-        detail: "3/4 and 15-Mar are dates, 1 1/2 is a fraction, #N/A is the error."),
+        symbol: "calendar", title: String(localized: "Smarter typing"),
+        detail: String(
+          localized: "3/4 and 15-Mar are dates, 1 1/2 is a fraction, #N/A is the error.")),
       Item(
-        symbol: "externaldrive", title: "Big workbooks",
+        symbol: "externaldrive", title: String(localized: "Big workbooks"),
         detail:
-          "Large files keep their results after a sort, and the window says when it is still "
-          + "saving."),
+          String(
+            localized:
+              "Large files keep their results after a sort, and the window says when it is still saving."
+          )),
       Item(
-        symbol: "text.magnifyingglass", title: "Regular expressions in formulas",
+        symbol: "text.magnifyingglass", title: String(localized: "Regular expressions in formulas"),
         detail:
-          "REGEXTEST, REGEXEXTRACT and REGEXREPLACE find, pull out and replace text by pattern."),
+          String(
+            localized:
+              "REGEXTEST, REGEXEXTRACT and REGEXREPLACE find, pull out and replace text by pattern."
+          )),
       Item(
-        symbol: "textformat", title: "Your choice of text color on fills",
+        symbol: "textformat", title: String(localized: "Your choice of text color on fills"),
         detail:
-          "Settings › General › Readable text on filled cells turns off the automatic change "
-          + "of text color on colored cells."),
+          String(
+            localized:
+              "Settings › General › Readable text on filled cells turns off the automatic change of text color on colored cells."
+          )),
     ],
   ]
 }
@@ -239,25 +319,31 @@ struct WelcomeView: View {
   private var features: [ReleaseNotes.Item] {
     [
       ReleaseNotes.Item(
-        symbol: "doc.on.doc", title: "Opens what you have",
+        symbol: "doc.on.doc", title: String(localized: "Opens what you have"),
         detail:
-          ".xlsx, .csv, Numbers and .ods files open as they are, even very large CSVs; save as "
-          + ".xlsx, .csv, .ods and more."),
+          String(
+            localized:
+              ".xlsx, .csv, Numbers and .ods files open as they are, even very large CSVs; save as .xlsx, .csv, .ods and more."
+          )),
       ReleaseNotes.Item(
-        symbol: "function", title: "\(FormulaFunctions.all.count) functions",
-        detail: "Formulas work as you expect, with suggestions as you type and click-to-point."),
+        symbol: "function", title: String(localized: "\(FormulaFunctions.all.count) functions"),
+        detail: String(
+          localized: "Formulas work as you expect, with suggestions as you type and click-to-point."
+        )),
       ReleaseNotes.Item(
         symbol: "chart.bar", title: "Charts and pivot tables",
-        detail: "Select data and choose Insert › Chart, or Data › PivotTable."),
+        detail: String(localized: "Select data and choose Insert › Chart, or Data › PivotTable.")),
       ReleaseNotes.Item(
-        symbol: "sparkles", title: "Help with formulas",
-        detail: "Insert › Formula Help writes and explains formulas with Apple Intelligence."),
+        symbol: "sparkles", title: String(localized: "Help with formulas"),
+        detail: String(
+          localized: "Insert › Formula Help writes and explains formulas with Apple Intelligence.")),
       ReleaseNotes.Item(
-        symbol: "lock", title: "Private by design",
-        detail: "No account, no ads, no tracking. Your files never leave your Mac."),
+        symbol: "lock", title: String(localized: "Private by design"),
+        detail: String(
+          localized: "No account, no ads, no tracking. Your files never leave your Mac.")),
       ReleaseNotes.Item(
-        symbol: "questionmark.circle", title: "Help when you need it",
-        detail: "Help › Spark Grid Help explains every part, and works offline."),
+        symbol: "questionmark.circle", title: String(localized: "Help when you need it"),
+        detail: String(localized: "Help › Spark Grid Help explains every part, and works offline.")),
     ]
   }
 

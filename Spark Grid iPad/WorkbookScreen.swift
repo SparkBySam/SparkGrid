@@ -68,6 +68,8 @@ struct WorkbookScreen: View {
   @State private var rangeLockRequest: RangeLockRequest?
   /// The pivot table whose fields are being chosen.
   @State private var editingPivot: SheetPivot?
+  /// The pivot `editingPivot` holds when New PivotTable made it and it isn't in the workbook yet.
+  @State private var newPivotID: UUID?
   /// The selection Insert › Sparklines… was chosen on.
   @State private var sparklineSelection: CellRange?
   /// The selection Cell Format… was chosen on.
@@ -240,7 +242,8 @@ struct WorkbookScreen: View {
       if let col = filterColumn, let filter = document.filter {
         let header = document.displayText(at: CellAddress(row: filter.headerRow, col: col))
         FilterSheet(
-          columnName: header.isEmpty ? "Column \(A1Notation.columnLabel(for: col))" : header,
+          columnName: header.isEmpty
+            ? String(localized: "Column \(A1Notation.columnLabel(for: col))") : header,
           values: document.filterValues(column: col),
           selected: filter.selectedValuesByColumn[col],
           onApply: { values in
@@ -548,7 +551,7 @@ struct WorkbookScreen: View {
 
   private func goTo(_ text: String) {
     guard let target = document.goToTarget(text) else {
-      document.notice = "There's no cell, range or name called \(text)."
+      document.notice = String(localized: "There's no cell, range or name called \(text).")
       return
     }
     if target.sheet != document.workbook.activeSheetIndex { showSheet(target.sheet) }
@@ -561,10 +564,14 @@ struct WorkbookScreen: View {
   private func pictureMenu(_ id: UUID) -> UIMenu? {
     guard canEdit else { return nil }
     return UIMenu(children: [
-      UIAction(title: "Bigger", image: UIImage(systemName: "plus.magnifyingglass")) { _ in
+      UIAction(
+        title: String(localized: "Bigger"), image: UIImage(systemName: "plus.magnifyingglass")
+      ) { _ in
         document.resizePicture(id, by: 1.25, undoManager: undoManager)
       },
-      UIAction(title: "Smaller", image: UIImage(systemName: "minus.magnifyingglass")) { _ in
+      UIAction(
+        title: String(localized: "Smaller"), image: UIImage(systemName: "minus.magnifyingglass")
+      ) { _ in
         document.resizePicture(id, by: 0.8, undoManager: undoManager)
       },
       UIAction(
@@ -581,7 +588,8 @@ struct WorkbookScreen: View {
       rangeEnd == nil
       ? document.contiguousRegion(around: selection) ?? selectedRange : selectedRange
     guard range.start != range.end else {
-      document.notice = "Select the cells to plot, with their labels, then choose Chart."
+      document.notice = String(
+        localized: "Select the cells to plot, with their labels, then choose Chart.")
       return
     }
     chartDraft = ChartDraft(range: range, existing: nil)
@@ -821,7 +829,10 @@ struct WorkbookScreen: View {
         enterTyping()
         if !document.createTable(selectedRange, undoManager: undoManager) {
           document.notice =
-            "Select a block with a header row and at least one row under it, outside other tables."
+            String(
+              localized:
+                "Select a block with a header row and at least one row under it, outside other tables."
+            )
         }
       }
       Menu("Alternating Row Colors", systemImage: "rectangle.grid.1x2") {
@@ -880,7 +891,7 @@ struct WorkbookScreen: View {
         if let source = document.textToColumnsSource(selectedRange) {
           splittingColumn = source
         } else {
-          document.notice = "Select one column of text to split."
+          document.notice = String(localized: "Select one column of text to split.")
         }
       }
       Button("Remove Duplicates…", systemImage: "square.on.square.dashed") {
@@ -920,6 +931,12 @@ struct WorkbookScreen: View {
           .disabled(
             document.activeSheet.frozenRows == 0 && document.activeSheet.frozenColumns == 0)
       }
+      Toggle(
+        "Gridlines",
+        systemImage: "grid",
+        isOn: Binding(
+          get: { !document.activeSheet.fileExtras.hidesGridlines },
+          set: { _ in document.toggleGridlines(undoManager: undoManager) }))
       groupMenu
       pageLayoutMenu
       protectionMenu
@@ -943,6 +960,12 @@ struct WorkbookScreen: View {
       Button("Clear Print Area") { document.clearPrintArea(undoManager: undoManager) }
         .disabled(document.printArea == nil)
       Divider()
+      Button(rowsToRepeatTitle) {
+        document.setRowsToRepeat(selectedRange, undoManager: undoManager)
+      }
+      Button("Clear Rows to Repeat") { document.clearRowsToRepeat(undoManager: undoManager) }
+        .disabled(document.printTitleRows == nil)
+      Divider()
       Button("Insert Page Break") {
         document.insertPageBreak(selectedRange, undoManager: undoManager)
       }
@@ -955,6 +978,13 @@ struct WorkbookScreen: View {
         .disabled(!document.hasPageBreaks)
     }
     .disabled(!canEdit)
+  }
+
+  /// "Repeat Rows 1–2 on Each Page", for the selected rows.
+  private var rowsToRepeatTitle: String {
+    let n = selectedRange.normalized
+    if n.minRow == n.maxRow { return String(localized: "Repeat Row \(n.minRow + 1) on Each Page") }
+    return String(localized: "Repeat Rows \(n.minRow + 1)–\(n.maxRow + 1) on Each Page")
   }
 
   /// PivotTable items, as the Mac's Data menu has them.
@@ -974,8 +1004,10 @@ struct WorkbookScreen: View {
           let skipped = document.refreshPivots(undoManager: undoManager)
           if !skipped.isEmpty {
             document.notice =
-              "Spark Grid left \(skipped.count == 1 ? "this pivot table" : "these pivot tables") "
-              + "as the file drew \(skipped.count == 1 ? "it" : "them"), because "
+              String(
+                localized:
+                  "Spark Grid left \(skipped.count == 1 ? String(localized: "this pivot table") : String(localized: "these pivot tables")) as the file drew \(skipped.count == 1 ? String(localized: "it") : String(localized: "them")), because "
+              )
               + skipped.joined(separator: "; ") + "."
           }
         }
@@ -994,13 +1026,14 @@ struct WorkbookScreen: View {
     enterTyping()
     guard let source = document.newPivotSource(selectedRange) else {
       document.notice =
-        "Select the data to summarize, with a header row and at least one row under it, then "
-        + "choose New PivotTable."
+        String(
+          localized:
+            "Select the data to summarize, with a header row and at least one row under it, then choose New PivotTable."
+        )
       return
     }
-    guard let pivot = document.createPivot(from: source, undoManager: undoManager) else { return }
-    selection = pivot.anchor
-    rangeEnd = nil
+    let pivot = document.newPivot(from: source)
+    newPivotID = pivot.id
     editingPivot = pivot
   }
 
@@ -1080,12 +1113,15 @@ struct WorkbookScreen: View {
 
   private var uncalculatedMessage: String {
     let names = uncalculated.prefix(6).map { use in
-      use.cells == 1 ? use.name : "\(use.name) (\(use.cells) cells)"
+      use.cells == 1 ? use.name : String(localized: "\(use.name) (\(use.cells) cells)")
     }
-    let more = uncalculated.count > 6 ? ", and \(uncalculated.count - 6) more" : ""
-    return "This file uses " + names.joined(separator: ", ") + more
-      + ". Those cells keep the results saved in the file, and saving keeps their formulas for "
-      + "the app that made it."
+    let more =
+      uncalculated.count > 6 ? String(localized: ", and \(uncalculated.count - 6) more") : ""
+    return String(localized: "This file uses ") + names.joined(separator: ", ") + more
+      + String(
+        localized:
+          ". Those cells keep the results saved in the file, and saving keeps their formulas for the app that made it."
+      )
   }
 
   private func showUse(_ use: UnknownFunctions.Use) {
@@ -1226,7 +1262,7 @@ struct WorkbookScreen: View {
     enterTyping()
     guard let file = WorkbookPrinting.pdf(document, name: shareName, wholeWorkbook: wholeWorkbook)
     else {
-      exportError = "The PDF couldn't be made."
+      exportError = String(localized: "The PDF couldn't be made.")
       return
     }
     ShareSheet.present(file)
@@ -1411,9 +1447,11 @@ struct WorkbookScreen: View {
   }
 
   private var findStatus: String {
-    if FindReplace.patternIsInvalid(findText, findOptions) { return "Pattern not finished" }
+    if FindReplace.patternIsInvalid(findText, findOptions) {
+      return String(localized: "Pattern not finished")
+    }
     if let replaceMessage { return replaceMessage }
-    if matches.isEmpty { return findText.isEmpty ? "" : "No matches" }
+    if matches.isEmpty { return findText.isEmpty ? "" : String(localized: "No matches") }
     return "\(matchIndex + 1) of \(matches.count)"
   }
 
@@ -1469,7 +1507,9 @@ struct WorkbookScreen: View {
     let count = document.replace(
       findText, with: replaceText, options: findOptions, at: matches, undoManager: undoManager)
     refreshMatches()
-    replaceMessage = count == 1 ? "Replaced 1 cell" : "Replaced \(count) cells"
+    replaceMessage =
+      count == 1
+      ? String(localized: "Replaced 1 cell") : String(localized: "Replaced \(count) cells")
   }
 
   private func show(_ address: CellAddress) {
@@ -1512,7 +1552,7 @@ struct WorkbookScreen: View {
 
   /// Up to two decimals, as the Mac's status bar shows them.
   static func statText(_ value: Double) -> String {
-    value.formatted(.number.precision(.fractionLength(0...2)))
+    RegionalNumbers.shown(value, decimals: 0...2)
   }
 
   private var selectedRange: CellRange {
@@ -1546,7 +1586,7 @@ struct WorkbookScreen: View {
       guard canEdit else { return }
       copySelection()
       document.clear(selectedRange, undoManager: undoManager)
-      undoManager?.setActionName("Cut")
+      undoManager?.setActionName(String(localized: "Cut"))
     case .paste:
       guard canEdit else { return }
       pasteClipboard()
@@ -1620,6 +1660,8 @@ struct WorkbookScreen: View {
       originRow: cells.originRow, originCol: cells.originCol,
       grid: cells.rows.map { $0.map(\.raw) })
     var item: [String: Any] = ["public.utf8-plain-text": text]
+    // Apps that paste tables read this; Spark Grid's own paste reads the text and cells (P1).
+    if let html = document.copiedTable(selectedRange) { item["public.html"] = html }
     if let data = try? JSONEncoder().encode(cells) { item[CopiedCells.cellsType] = data }
     if let data = try? JSONEncoder().encode(grid) { item[CopiedCells.formulaGridType] = data }
     UIPasteboard.general.setItems([item])
@@ -1642,7 +1684,7 @@ struct WorkbookScreen: View {
         pasted = document.pasteValues(cells, at: anchor, undoManager: undoManager)
       } else if let text = board.string {
         pasted = document.paste(text, at: anchor, copiedFrom: nil, undoManager: undoManager)
-        undoManager?.setActionName("Paste Values")
+        undoManager?.setActionName(String(localized: "Paste Values"))
       }
     case .pasteFormulas:
       // Formulas (moved by how far the paste lands) and values, without formats.
@@ -1651,7 +1693,7 @@ struct WorkbookScreen: View {
       pasted = document.paste(
         text, at: anchor, copiedFrom: CellAddress(row: cells.originRow, col: cells.originCol),
         undoManager: undoManager)
-      undoManager?.setActionName("Paste Formulas")
+      undoManager?.setActionName(String(localized: "Paste Formulas"))
     case .pasteFormats:
       guard let cells else { return }
       document.pasteFormats(cells, into: selectedRange, undoManager: undoManager)
@@ -1870,9 +1912,11 @@ struct WorkbookScreen: View {
 
   /// The Mac's tab colors (`SheetTabsView.tabColors`).
   static let tabColors: [(name: String, hex: String)] = [
-    ("Red", "E5484D"), ("Orange", "F08A24"), ("Yellow", "F2C94C"), ("Green", "34A853"),
-    ("Teal", "14B8A6"), ("Blue", "4472C4"), ("Purple", "8B5CF6"), ("Pink", "EC4899"),
-    ("Gray", "8E8E93"),
+    (String(localized: "Red"), "E5484D"), (String(localized: "Orange"), "F08A24"),
+    (String(localized: "Yellow"), "F2C94C"), (String(localized: "Green"), "34A853"),
+    (String(localized: "Teal"), "14B8A6"), (String(localized: "Blue"), "4472C4"),
+    (String(localized: "Purple"), "8B5CF6"), (String(localized: "Pink"), "EC4899"),
+    (String(localized: "Gray"), "8E8E93"),
   ]
 
   static func codable(hex: String) -> CodableColor {
@@ -2204,18 +2248,24 @@ extension WorkbookScreen {
       .sheet(item: $sparklineSelection) { range in
         SparklinesView(document: document, selection: range, undoManager: undoManager)
       }
-      .sheet(item: $editingPivot) { pivot in
-        PivotFieldsView(document: document, pivot: pivot, undoManager: undoManager)
+      .sheet(item: $editingPivot, onDismiss: { newPivotID = nil }) { pivot in
+        PivotFieldsView(
+          document: document, pivot: pivot, undoManager: undoManager,
+          isNew: pivot.id == newPivotID,
+          onAdded: {
+            selection = pivot.anchor
+            rangeEnd = nil
+          })
       }
       .sheet(item: $sortingBlock) { block in
         SortView(
           block: block, startColumn: selection.col, header: document.guessesHeader(block),
           columnName: { col, header in
             let name = CellAddress(row: 0, col: col).a1.filter(\.isLetter)
-            guard header else { return "Column \(name)" }
+            guard header else { return String(localized: "Column \(name)") }
             let title = document.displayText(
               at: CellAddress(row: block.normalized.minRow, col: col))
-            return title.isEmpty ? "Column \(name)" : "\(title) (\(name))"
+            return title.isEmpty ? String(localized: "Column \(name)") : "\(title) (\(name))"
           }
         ) { levels, header in
           document.sort(block, levels: levels, header: header, undoManager: undoManager)
@@ -2299,7 +2349,11 @@ extension WorkbookScreen {
           let header = document.guessesHeader(block)
           let count = document.duplicateRows(in: block, header: header).count
           if count > 0 {
-            Button("Remove \(count) Repeated Row\(count == 1 ? "" : "s")", role: .destructive) {
+            Button(
+              count == 1
+                ? String(localized: "Remove 1 Repeated Row")
+                : String(localized: "Remove \(count) Repeated Rows"), role: .destructive
+            ) {
               document.removeDuplicates(in: block, header: header, undoManager: undoManager)
             }
           }
@@ -2310,8 +2364,16 @@ extension WorkbookScreen {
           let count = document.duplicateRows(in: block, header: header).count
           Text(
             count == 0
-              ? "No row in \(block.a1Label) repeats an earlier one."
-              : "Rows in \(block.a1Label) that match an earlier row in every column go; the first stays\(header ? ", and the header row is kept" : "")."
+              ? String(localized: "No row in \(block.a1Label) repeats an earlier one.")
+              : header
+                ? String(
+                  localized:
+                    "Rows in \(block.a1Label) that match an earlier row in every column go; the first stays, and the header row is kept."
+                )
+                : String(
+                  localized:
+                    "Rows in \(block.a1Label) that match an earlier row in every column go; the first stays."
+                )
           )
         }
       }

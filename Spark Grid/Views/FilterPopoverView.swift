@@ -46,7 +46,7 @@ struct FilterPopoverView: View {
       Divider()
 
       SparkSegmentedPicker(
-        selection: $mode, options: Mode.allCases.map { ($0, $0.rawValue) }, equalWidths: true)
+        selection: $mode, options: Mode.allCases.map { ($0, $0.localizedName) }, equalWidths: true)
 
       if mode == .rules {
         rulesPane
@@ -122,19 +122,19 @@ struct FilterPopoverView: View {
 
   private static func title(for kind: ColumnFilterRules.Kind) -> String {
     switch kind {
-    case .equals: return "is"
-    case .notEquals: return "is not"
-    case .contains: return "contains"
-    case .notContains: return "does not contain"
-    case .beginsWith: return "begins with"
-    case .endsWith: return "ends with"
-    case .greaterThan: return "is greater than"
-    case .greaterOrEqual: return "is at least"
-    case .lessThan: return "is less than"
-    case .lessOrEqual: return "is at most"
+    case .equals: return String(localized: "is")
+    case .notEquals: return String(localized: "is not")
+    case .contains: return String(localized: "contains")
+    case .notContains: return String(localized: "does not contain")
+    case .beginsWith: return String(localized: "begins with")
+    case .endsWith: return String(localized: "ends with")
+    case .greaterThan: return String(localized: "is greater than")
+    case .greaterOrEqual: return String(localized: "is at least")
+    case .lessThan: return String(localized: "is less than")
+    case .lessOrEqual: return String(localized: "is at most")
     case .between: return "is between"
-    case .top: return "is in the top"
-    case .bottom: return "is in the bottom"
+    case .top: return String(localized: "is in the top")
+    case .bottom: return String(localized: "is in the bottom")
     }
   }
 
@@ -269,7 +269,7 @@ struct FilterPopoverView: View {
       viewModel.filterSort(column: column, ascending: ascending)
       onChange()
     } label: {
-      Text(label)
+      Text(label.localized)
         .font(.system(size: 12, weight: isOn ? .semibold : .regular))
         .frame(maxWidth: .infinity)
     }
@@ -279,7 +279,10 @@ struct FilterPopoverView: View {
       RoundedRectangle(cornerRadius: 5).fill(isOn ? SparkStyle.accent.opacity(0.22) : .clear)
     )
     .accessibilityAddTraits(isOn ? .isSelected : [])
-    .help(isOn ? "Click again to put the rows back in their original order" : label)
+    .help(
+      isOn
+        ? String(localized: "Click again to put the rows back in their original order")
+        : label.localized)
   }
 
   private func valueRow(_ item: FilterValueCount, allValues: Set<String>) -> some View {

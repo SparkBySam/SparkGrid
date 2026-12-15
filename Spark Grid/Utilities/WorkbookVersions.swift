@@ -51,7 +51,7 @@ enum WorkbookVersions {
   }
 
   static func title(of version: NSFileVersion) -> String {
-    guard let date = version.modificationDate else { return "Earlier version" }
+    guard let date = version.modificationDate else { return String(localized: "Earlier version") }
     let formatter = DateFormatter()
     formatter.dateStyle = .medium
     formatter.timeStyle = .medium

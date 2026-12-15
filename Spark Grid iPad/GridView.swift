@@ -867,22 +867,24 @@ final class GridCanvasView: UIView {
       }
     }
 
-    // Gridlines.
-    UIColor.separator.withAlphaComponent(0.35).setStroke()
-    context.setLineWidth(1 / max(1, traitCollection.displayScale))
-    for col in pane.cols.lowerBound...(pane.cols.upperBound + 1)
-    where col < metrics.columnStarts.count {
-      let x = metrics.columnStarts[col] + header.width - pane.scroll.x
-      context.move(to: CGPoint(x: x, y: pane.clip.minY))
-      context.addLine(to: CGPoint(x: x, y: pane.clip.maxY))
+    // Gridlines, unless View > Gridlines is off for the sheet or the file hid them (X2).
+    if !sheet.fileExtras.hidesGridlines {
+      UIColor.separator.withAlphaComponent(0.35).setStroke()
+      context.setLineWidth(1 / max(1, traitCollection.displayScale))
+      for col in pane.cols.lowerBound...(pane.cols.upperBound + 1)
+      where col < metrics.columnStarts.count {
+        let x = metrics.columnStarts[col] + header.width - pane.scroll.x
+        context.move(to: CGPoint(x: x, y: pane.clip.minY))
+        context.addLine(to: CGPoint(x: x, y: pane.clip.maxY))
+      }
+      for row in pane.rows.lowerBound...(pane.rows.upperBound + 1)
+      where row < metrics.rowStarts.count {
+        let y = metrics.rowStarts[row] + header.height - pane.scroll.y
+        context.move(to: CGPoint(x: pane.clip.minX, y: y))
+        context.addLine(to: CGPoint(x: pane.clip.maxX, y: y))
+      }
+      context.strokePath()
     }
-    for row in pane.rows.lowerBound...(pane.rows.upperBound + 1) where row < metrics.rowStarts.count
-    {
-      let y = metrics.rowStarts[row] + header.height - pane.scroll.y
-      context.move(to: CGPoint(x: pane.clip.minX, y: y))
-      context.addLine(to: CGPoint(x: pane.clip.maxX, y: y))
-    }
-    context.strokePath()
 
     // Text and borders.
     var borders: [(CellBorders, CGRect)] = []
@@ -1032,16 +1034,11 @@ final class GridCanvasView: UIView {
     let shownText = document.displayText(at: address)
     // General alignment puts numbers on the right and errors in the middle, as Quick Look and
     // other spreadsheet apps do.
-    var format = document.paint(at: address).format ?? cell.format ?? CellFormat()
     let value = document.value(at: address)
     let isNumber = value.asNumber != nil && !(cell.isText ?? false)
-    if format.horizontalAlign == .general {
-      if value.isError {
-        format.horizontalAlign = .center
-      } else if isNumber {
-        format.horizontalAlign = .right
-      }
-    }
+    var format = CellFormatRenderer.resolvingGeneralAlignment(
+      document.paint(at: address).format ?? cell.format ?? CellFormat(), for: value,
+      keptAsText: cell.isText ?? false)
     if value.isError {
       format.textColor = CellFormatRenderer.codableColor(from: .systemRed)
     } else if SparkTheme.readableTextOnFills, format.textColor == nil,
@@ -1360,7 +1357,7 @@ extension GridScrollView: UIEditMenuInteractionDelegate {
       -> UIAction
     {
       UIAction(
-        title: title, image: UIImage(systemName: symbol),
+        title: title.localized, image: UIImage(systemName: symbol),
         attributes: destructive ? .destructive : []
       ) { [weak self] _ in self?.onMenu?(kind) }
     }
@@ -1399,25 +1396,36 @@ extension GridScrollView: UIEditMenuInteractionDelegate {
     var structure: [UIMenuElement] = []
     if !canvas.otherRanges.isEmpty {
       // Select Blank Cells: the rows that hold them, as the Mac's Delete Rows removes.
-      let count = BlankCells.rowRuns([canvas.range] + canvas.otherRanges).reduce(0) { $0 + $1.count }
+      let count = BlankCells.rowRuns([canvas.range] + canvas.otherRanges).reduce(0) {
+        $0 + $1.count
+      }
       structure.append(
         action(
-          count == 1 ? "Delete Row" : "Delete \(count) Rows", "minus", .deleteRows,
+          count == 1 ? String(localized: "Delete Row") : String(localized: "Delete \(count) Rows"),
+          "minus", .deleteRows,
           destructive: true))
     } else if headerSelection == .rows, n.minCol == 0 {
       structure.append(
-        action(rows == 1 ? "Insert Row Above" : "Insert \(rows) Rows Above", "plus", .insertRows))
+        action(
+          rows == 1
+            ? String(localized: "Insert Row Above")
+            : String(localized: "Insert \(rows) Rows Above"), "plus", .insertRows))
       structure.append(
         action(
-          rows == 1 ? "Delete Row" : "Delete \(rows) Rows", "minus", .deleteRows, destructive: true)
+          rows == 1 ? String(localized: "Delete Row") : String(localized: "Delete \(rows) Rows"),
+          "minus", .deleteRows, destructive: true)
       )
     } else if headerSelection == .columns, n.minRow == 0 {
       structure.append(
         action(
-          cols == 1 ? "Insert Column Left" : "Insert \(cols) Columns Left", "plus", .insertColumns))
+          cols == 1
+            ? String(localized: "Insert Column Left")
+            : String(localized: "Insert \(cols) Columns Left"), "plus", .insertColumns))
       structure.append(
         action(
-          cols == 1 ? "Delete Column" : "Delete \(cols) Columns", "minus", .deleteColumns,
+          cols == 1
+            ? String(localized: "Delete Column") : String(localized: "Delete \(cols) Columns"),
+          "minus", .deleteColumns,
           destructive: true))
     } else {
       structure.append(action("Insert Row Above", "plus", .insertRows))

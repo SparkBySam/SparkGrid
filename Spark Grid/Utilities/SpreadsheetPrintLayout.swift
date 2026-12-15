@@ -44,11 +44,13 @@ struct SpreadsheetPrintLayout {
     func colX(_ col: Int) -> CGFloat { gridView.columnXs[col - n.minCol] }
     func colWidth(_ col: Int) -> CGFloat { gridView.columnWidths[col - n.minCol] }
 
-    // Frozen rows and columns inside the printed range repeat when asked.
+    // Rows to repeat (or frozen rows) and frozen columns inside the printed range repeat when
+    // asked.
     let titleRows: ClosedRange<Int>? = {
-      guard options.repeatFrozenRows, sheet.frozenRows > 0, rows.lowerBound < sheet.frozenRows
-      else { return nil }
-      return rows.lowerBound...min(sheet.frozenRows - 1, rows.upperBound)
+      guard let titles = options.titleRows(for: sheet) else { return nil }
+      let low = max(titles.lowerBound, rows.lowerBound)
+      let high = min(titles.upperBound, rows.upperBound)
+      return low <= high ? low...high : nil
     }()
     let titleColumns: ClosedRange<Int>? = {
       guard options.repeatFrozenColumns, sheet.frozenColumns > 0,

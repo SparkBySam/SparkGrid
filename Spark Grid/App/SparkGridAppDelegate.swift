@@ -113,22 +113,25 @@ final class SparkGridAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     if ProcessInfo.processInfo.environment["SPARK_GRID_BENCHMARK"] == "1" { return }
     if CrashRecoveryStore.needsRestore() {
       let alert = NSAlert()
-      alert.messageText = "Restore unsaved work?"
+      alert.messageText = String(localized: "Restore unsaved work?")
       alert.informativeText =
-        "Spark Grid did not shut down cleanly. A recovery copy of the last edited workbook is available."
+        String(
+          localized:
+            "Spark Grid did not shut down cleanly. A recovery copy of the last edited workbook is available."
+        )
       alert.alertStyle = .warning
-      alert.addButton(withTitle: "Restore")
-      alert.addButton(withTitle: "Don't Restore")
+      alert.addButton(withTitle: String(localized: "Restore"))
+      alert.addButton(withTitle: String(localized: "Don't Restore"))
       if alert.runModal() == .alertFirstButtonReturn {
         do {
           try documentStore?.restoreCrashRecovery()
           CrashRecoveryStore.clear()
         } catch {
           let failed = NSAlert()
-          failed.messageText = "Couldn't Restore"
+          failed.messageText = String(localized: "Couldn't Restore")
           failed.informativeText = error.localizedDescription
           failed.alertStyle = .warning
-          failed.addButton(withTitle: "OK")
+          failed.addButton(withTitle: String(localized: "OK"))
           failed.runModal()
         }
       } else {
@@ -226,10 +229,10 @@ final class SparkGridAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
   @objc func printDocument(_ sender: Any?) {
     guard let spreadsheetViewModel = resolvedSpreadsheetViewModel() else {
       let alert = NSAlert()
-      alert.messageText = "Can’t Print"
-      alert.informativeText = "Open a spreadsheet window before printing."
+      alert.messageText = String(localized: "Can’t Print")
+      alert.informativeText = String(localized: "Open a spreadsheet window before printing.")
       alert.alertStyle = .warning
-      alert.addButton(withTitle: "OK")
+      alert.addButton(withTitle: String(localized: "OK"))
       alert.runModal()
       return
     }
@@ -242,10 +245,10 @@ final class SparkGridAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
   @objc func exportPDF(_ sender: Any?) {
     guard let spreadsheetViewModel = resolvedSpreadsheetViewModel() else {
       let alert = NSAlert()
-      alert.messageText = "Can’t Export"
-      alert.informativeText = "Open a spreadsheet window before exporting a PDF."
+      alert.messageText = String(localized: "Can’t Export")
+      alert.informativeText = String(localized: "Open a spreadsheet window before exporting a PDF.")
       alert.alertStyle = .warning
-      alert.addButton(withTitle: "OK")
+      alert.addButton(withTitle: String(localized: "OK"))
       alert.runModal()
       return
     }

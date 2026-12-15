@@ -96,8 +96,10 @@ extension FormulaEvaluator {
         let cleaned = text.trimmingCharacters(in: .whitespaces)
           .replacingOccurrences(of: ",", with: "")
           .replacingOccurrences(of: "$", with: "")
-        if cleaned.hasSuffix("%"), let n = Double(cleaned.dropLast()) { return .number(n / 100) }
-        if let n = Double(cleaned) { return .number(n) }
+        if cleaned.hasSuffix("%"), let n = CellValue.plainDecimal(cleaned.dropLast()) {
+          return .number(n / 100)
+        }
+        if let n = CellValue.plainDecimal(cleaned) { return .number(n) }
         // Dates and times read as typing them would: VALUE("3/15/2026"), VALUE("10:30").
         if let reading = TypedEntry.read(text) { return .number(reading.value) }
         if let serial = Self.dateSerial(text.trimmingCharacters(in: .whitespaces)), serial >= 1 {

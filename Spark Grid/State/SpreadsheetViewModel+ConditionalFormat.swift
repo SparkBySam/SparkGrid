@@ -208,7 +208,7 @@ extension SpreadsheetViewModel {
         if index != target.workbook.activeSheetIndex { target.selectSheet(at: index) }
         target.applyConditionalFormats(undoBefore, undoBefore: rules, actionName: actionName)
       }
-      undoManager?.setActionName(actionName)
+      undoManager?.setActionName(actionName.localized)
     }
     notifyGridRefresh()
   }

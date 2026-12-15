@@ -13,19 +13,19 @@ extension SpreadsheetViewModel {
   func upsertDefinedName(originalName: String?, name: String, refersTo: String) -> String? {
     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
     let trimmedRef = refersTo.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedName.isEmpty else { return "Enter a name." }
-    guard !trimmedRef.isEmpty else { return "Enter what this name refers to." }
+    guard !trimmedName.isEmpty else { return String(localized: "Enter a name.") }
+    guard !trimmedRef.isEmpty else { return String(localized: "Enter what this name refers to.") }
 
     let original = originalName.flatMap { workbook.namedRange(named: $0) }
     let sameName = original?.name.caseInsensitiveCompare(trimmedName) == .orderedSame
     if original == nil || sameName != true {
       guard Self.isAcceptableDefinedName(trimmedName) else {
-        return "Names start with a letter and can’t be a cell reference."
+        return String(localized: "Names start with a letter and can’t be a cell reference.")
       }
     }
     let newKey = trimmedName.uppercased()
     if workbook.namedRanges[newKey] != nil, original?.name.uppercased() != newKey {
-      return "A name called \(trimmedName) already exists."
+      return String(localized: "A name called \(trimmedName) already exists.")
     }
 
     let named = DefinedNameFormula.make(

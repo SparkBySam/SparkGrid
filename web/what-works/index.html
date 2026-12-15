@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>What works in Spark Grid — .xlsx, CSV, formulas, and charts</title>
-  <meta name="description" content="What Spark Grid 1.8 does with your .xlsx and CSV files: what opens and saves, which formulas calculate, what formatting comes through, and what is not there yet." />
+  <meta name="description" content="What Spark Grid 1.10 does with your .xlsx and CSV files: what opens and saves, which formulas calculate, what formatting comes through, and what is not there yet." />
   <link rel="canonical" href="https://sparkgridapp.com/what-works" />
   <meta property="og:title" content="What works in Spark Grid" />
   <meta property="og:description" content="What opens, what calculates, what comes through, and what is not there yet. Spark Grid 1.1 for Mac." />
@@ -36,7 +36,7 @@
     <a class="mark" href="/"><img src="/images/logo.png" width="28" height="28" alt="" /><span>Spark Grid</span></a>
     <nav>
       <a href="/">Home</a>
-      <a href="/changelog">What’s in 1.8</a>
+      <a href="/changelog">What’s in 1.10</a>
       <a href="/changelog">Changelog</a>
       <a href="/support">Support</a>
       <a href="/press">Press</a>
@@ -44,7 +44,7 @@
   </header>
   <article class="page">
     <h1>What works</h1>
-    <p>Last updated: December 3, 2026 · Spark Grid 1.8</p>
+    <p>Last updated: December 15, 2026 · Spark Grid 1.10</p>
     <p class="pitch">
       You have a workbook already. Here is what Spark Grid does with it, and what it doesn’t do yet.
     </p>
@@ -56,14 +56,14 @@
 
     <h2>Files</h2>
     <ul>
-      <li><strong>.xlsx</strong> opens and saves. So does <strong>CSV</strong>. <strong>.ods</strong> spreadsheets open, with their values, formulas and results, dates, and merged cells.</li>
+      <li><strong>.xlsx</strong> opens and saves. So does <strong>CSV</strong>; a large CSV shows its first rows at once while the rest loads, and can be cancelled. <strong>.ods</strong> spreadsheets open, with their values, formulas and results, dates, and merged cells.</li>
       <li><strong>Numbers documents</strong> open, with formulas, formats, merged cells, borders, and frozen headers. Save writes a new .xlsx and leaves the Numbers file alone.</li>
       <li>A start screen with ten templates and your recent files. Each workbook opens in its own window.</li>
       <li>File &gt; Share sends the workbook, unsaved changes included. Shortcuts actions open a workbook, read or set a cell, and export a PDF or CSV. AppleScript can open, read, write, save, and export.</li>
       <li>Quick Look (Space in Finder) shows a workbook as it looks in the grid.</li>
       <li>New, Open, Save, Save As, and recent files. Autosave writes a file you have already saved. Click a workbook’s name in its title bar to rename or move it.</li>
       <li>Open from the Open dialog, or drop a file on the app icon.</li>
-      <li>Several sheets: add, rename, delete, and switch. Drag a tab to move it. Tabs keep the file’s order, and a new order saves.</li>
+      <li>Several sheets: add, rename, delete, and switch. Drag a tab to move it, or duplicate a sheet with Sheet &gt; Duplicate Sheet. Tabs keep the file’s order, and a new order saves.</li>
       <li>Defined names in an Excel file are read. Names you create are saved.</li>
       <li>Column widths and row heights come back the same after you save and reopen.</li>
       <li>Formulas Excel saved as blank stay blank, instead of showing 0.</li>
@@ -123,13 +123,15 @@
       <li>Sparklines: a small line, column, or win/loss chart in a cell.</li>
       <li>Goal Seek, and Data Validation that limits what cells may hold, with a warning or a stop.</li>
       <li>Formula Help writes a formula from a sentence or explains one, with Apple Intelligence on your Mac (macOS 26 or later on a Mac that has it). Everything else works without it.</li>
-      <li>File &gt; Browse Versions opens or restores an earlier version of a workbook. Change any shortcut in Settings &gt; Shortcuts.</li>
+      <li>The History button, or File &gt; Browse Versions, opens an earlier version of a workbook. Preview it to see every changed cell shaded, then restore it in one step. Change any shortcut in Settings &gt; Shortcuts.</li>
+      <li>Flash Fill (⌘E): type one or two results beside your data and Spark Grid fills the rest of the column when the pattern is clear.</li>
+      <li>VoiceOver reads the selected cell’s address, what it shows, and its formula, and names the sheet tabs and headers.</li>
       <li>Charts saved in your files show on the sheet and update as you edit their cells. Move, resize, and edit any chart; the Charts panel lists them all.</li>
       <li>Find Duplicates: pick the columns that must match, then highlight or remove repeated rows.</li>
       <li>Tables with a styled header and banded rows, made from Insert &gt; Table or kept from your files.</li>
       <li>Sheet tab colors, AutoSum (⇧⌘T), and the sum, average, and count of a selection.</li>
       <li>Pivot tables: make one from a range with rows, columns, values, and filters, group dates, add a PivotChart, and read it with GETPIVOTDATA. Pivot tables in your files show and refresh. They save as pivot tables Excel can refresh.</li>
-      <li>Group and fold rows and columns, from the Sheet menu or your files.</li>
+      <li>Group and fold rows and columns, from the Data menu or your files.</li>
       <li>Protect a sheet with an optional password, choose which cells stay open, keep ranges editable with Allow Edit Ranges, or lock a range on its own.</li>
       <li>Links to web pages, email addresses, sheets, cells, and named ranges (⌘K), and HYPERLINK. ⌘-click follows them.</li>
       <li>Text to Columns, by delimiter or fixed width.</li>
@@ -172,7 +174,7 @@
   <footer>
     <div>
       <span>© 2026 Sam Parker</span>
-      <a href="/changelog">What’s in 1.8</a>
+      <a href="/changelog">What’s in 1.10</a>
       <a href="/what-works">What works</a>
       <a href="/changelog">Changelog</a>
       <a href="/press">Press kit</a>

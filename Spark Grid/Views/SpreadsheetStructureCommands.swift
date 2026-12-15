@@ -58,6 +58,8 @@ struct SpreadsheetStructureCommands: Commands {
         Text(viewModel?.insertRowBelowTitle ?? "Insert Row Below")
       }
       .disabled(viewModel == nil || axis == .column)
+      Button("Delete Cells…") { viewModel?.confirmDeleteSelectedCells() }
+        .disabled(viewModel == nil || axis != .cells)
       Button("Delete Row(s)") { viewModel?.deleteSelectedRows() }
         .disabled(viewModel == nil || axis == .column)
       Button("Hide Rows") { viewModel?.hideSelected(.rows) }
@@ -211,6 +213,15 @@ struct SpreadsheetStructureCommands: Commands {
           .disabled(viewModel == nil)
         Button("Clear Print Area") { viewModel?.clearPrintArea() }
           .disabled(viewModel?.printArea == nil)
+        Divider()
+        Button {
+          viewModel?.setRowsToRepeat()
+        } label: {
+          Text(viewModel?.rowsToRepeatTitle ?? String(localized: "Repeat Rows on Each Page"))
+        }
+        .disabled(viewModel == nil)
+        Button("Clear Rows to Repeat") { viewModel?.clearRowsToRepeat() }
+          .disabled(viewModel?.printTitleRows == nil)
       }
 
       // Beside Print Area, where the printed pages are set up (moved from Sheet, Dec 4).
@@ -229,7 +240,7 @@ struct SpreadsheetStructureCommands: Commands {
   private static func insertPicture(viewModel: SpreadsheetViewModel?) {
     guard let viewModel else { return }
     let panel = NSOpenPanel()
-    panel.title = "Insert Picture"
+    panel.title = String(localized: "Insert Picture")
     panel.allowedContentTypes = [.png, .jpeg, .gif, .tiff]
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
@@ -243,10 +254,10 @@ struct SpreadsheetStructureCommands: Commands {
     let index = viewModel.workbook.activeSheetIndex
     guard viewModel.workbook.sheets.indices.contains(index) else { return }
     let alert = NSAlert()
-    alert.messageText = "Rename Sheet"
+    alert.messageText = String(localized: "Rename Sheet")
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "Rename")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Rename"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
     field.stringValue = viewModel.workbook.sheets[index].name
     alert.accessoryView = field
@@ -261,11 +272,12 @@ struct SpreadsheetStructureCommands: Commands {
     let index = viewModel.workbook.activeSheetIndex
     guard viewModel.workbook.sheets.indices.contains(index) else { return }
     let alert = NSAlert()
-    alert.messageText = "Delete “\(viewModel.workbook.sheets[index].name)”?"
-    alert.informativeText = "The sheet and everything on it are removed. This can’t be undone."
+    alert.messageText = String(localized: "Delete “\(viewModel.workbook.sheets[index].name)”?")
+    alert.informativeText = String(
+      localized: "The sheet and everything on it are removed. This can’t be undone.")
     alert.alertStyle = .warning
-    alert.addButton(withTitle: "Delete")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Delete"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     alert.buttons.first?.hasDestructiveAction = true
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     viewModel.deleteSheet(at: index)

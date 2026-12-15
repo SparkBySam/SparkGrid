@@ -89,6 +89,16 @@ final class WorkbookTemplateTests: XCTestCase {
     XCTAssertEqual(value(stock, "H3"), .number(3))
   }
 
+  /// "Left over" was the only label on the template's pale tint, a bright block on a dark
+  /// sheet (1.10 bug hunt). It is a bold total like the others now.
+  func testLeftOverIsATotalRowWithNoFill() {
+    let budget = WorkbookTemplate.monthlyBudget.makeWorkbook(today: day, calendar: calendar)
+    let label = budget.sheets[0].cell(at: XLSXCodec.parseCellRange("A22")!.start)
+    XCTAssertEqual(label.raw, "Left over")
+    XCTAssertNil(label.format?.fillColor)
+    XCTAssertEqual(label.format?.bold, true)
+  }
+
   func testTemplatesSaveAndOpenAgain() throws {
     for template in WorkbookTemplate.allCases {
       let book = template.makeWorkbook(today: day, calendar: calendar)

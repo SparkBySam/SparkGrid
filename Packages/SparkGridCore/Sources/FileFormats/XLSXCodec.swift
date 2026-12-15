@@ -1387,9 +1387,21 @@ public nonisolated enum XLSXCodec {
 
     var dxfCatalog: [ConditionalFormatStyle: Int] = [:]
     var dxfList: [ConditionalFormatStyle] = []
+    // The file's own formats keep their numbers; Spark Grid's highlight formats come after them.
+    let keptDxfs = workbook.xlsxDifferentialFormatsXML
+    // A highlight saved before is in the kept list already; it takes that number, so each save
+    // does not add it again.
+    var keptIndex: [String: Int] = [:]
+    for (index, element) in keptDxfs.enumerated() where keptIndex[element] == nil {
+      keptIndex[element] = index
+    }
     func recordDxf(_ style: ConditionalFormatStyle) -> Int {
       if let existing = dxfCatalog[style] { return existing }
-      let index = dxfList.count
+      if let reused = keptIndex[dxfElementXML(style)] {
+        dxfCatalog[style] = reused
+        return reused
+      }
+      let index = keptDxfs.count + dxfList.count
       dxfList.append(style)
       dxfCatalog[style] = index
       return index
@@ -1490,7 +1502,7 @@ public nonisolated enum XLSXCodec {
     }
 
     files["xl/sharedStrings.xml"] = sharedStringsXML(sharedStrings)
-    files["xl/styles.xml"] = stylesXML(styleList, dxfs: dxfList)
+    files["xl/styles.xml"] = stylesXML(styleList, dxfs: dxfList, keptDxfs: keptDxfs)
     if let themeData = workbook.xlsxThemeData {
       files["xl/theme/theme1.xml"] = themeData
     }
@@ -1673,16 +1685,20 @@ public nonisolated enum XLSXCodec {
       xml.append(utf8: properties)
     }
     xml.append(
-      utf8: sheetViewsXML(frozenRows: sheet.frozenRows, frozenColumns: sheet.frozenColumns))
+      utf8: sheetViewsXML(
+        frozenRows: sheet.frozenRows, frozenColumns: sheet.frozenColumns,
+        hidesGridlines: extras.hidesGridlines))
+    // Every sheet says its default column width, Spark Grid's 80 points (11.43 characters):
+    // without it other apps drew those columns at their own 8.43, and a column set to exactly
+    // 11.43 (which is not written in `<cols>`) lost its width (1.10 bug hunt round two, X1).
     // Other apps draw the outline bar only when the sheet says how deep its groups go.
     let rowDepth = extras.rowOutlineLevels.values.max() ?? 0
     let columnDepth = extras.columnOutlineLevels.values.max() ?? 0
-    if rowDepth > 0 || columnDepth > 0 {
-      var format = #"<sheetFormatPr defaultRowHeight="15""#
-      if rowDepth > 0 { format += #" outlineLevelRow="\#(rowDepth)""# }
-      if columnDepth > 0 { format += #" outlineLevelCol="\#(columnDepth)""# }
-      xml.append(utf8: format + "/>")
-    }
+    var format =
+      #"<sheetFormatPr defaultColWidth="\#(Workbook.defaultColumnWidth / 7)" defaultRowHeight="15""#
+    if rowDepth > 0 { format += #" outlineLevelRow="\#(rowDepth)""# }
+    if columnDepth > 0 { format += #" outlineLevelCol="\#(columnDepth)""# }
+    xml.append(utf8: format + "/>")
     xml.append(utf8: columnsXML(sheet))
     xml.append(ascii: "<sheetData>")
     appendRows(
@@ -1839,7 +1855,7 @@ public nonisolated enum XLSXCodec {
       xml.append(ascii: "</c>")
     case .number:
       xml.append(ascii: "><v>")
-      xml.append(escaped: cell.raw)
+      xml.append(escaped: exportNumberText(cell.raw))
       xml.append(ascii: "</v></c>")
     case .error:
       xml.append(ascii: " t=\"e\"><v>")
@@ -1927,9 +1943,7 @@ public nonisolated enum XLSXCodec {
     case "TRUE", "FALSE": return .boolean
     default: break
     }
-    if Double(text) != nil, !text.contains(where: \.isLetter) {
-      return .number
-    }
+    if isPlainDecimal(text) { return .number }
     return .string
   }
 
@@ -1964,7 +1978,9 @@ public nonisolated enum XLSXCodec {
     return xml.data
   }
 
-  private static func stylesXML(_ styles: [StyleKey], dxfs: [ConditionalFormatStyle] = []) -> Data {
+  private static func stylesXML(
+    _ styles: [StyleKey], dxfs: [ConditionalFormatStyle] = [], keptDxfs: [String] = []
+  ) -> Data {
     var customFormats: [String: Int] = [:]
     var nextCustomID = 164
     var fonts = ""
@@ -2037,7 +2053,7 @@ public nonisolated enum XLSXCodec {
       <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
       <cellXfs count="\(styles.count)">\(cellXfs)</cellXfs>
       <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-      \(dxfsXML(dxfs))
+      \(dxfsXML(dxfs, kept: keptDxfs))
       <tableStyles count="0" defaultTableStyle="TableStyleMedium9" defaultPivotStyle="PivotStyleLight16"/>
       </styleSheet>
       """
@@ -2096,7 +2112,14 @@ public nonisolated enum XLSXCodec {
   }
 
   private static func exportCellKind(_ cell: Cell) -> ExportCellKind {
-    if FormulaSyntax.isFormula(cell.raw) { return .formula }
+    if FormulaSyntax.isFormula(cell.raw) {
+      // Text such as `=====` from another app's file opens as a formula with nothing to
+      // calculate. Saved as one it lost its text (`<f></f>`) and `==x` became `x`; it is saved as
+      // the text it was (found by file sweep, Dec 14).
+      let body = cell.raw.drop(while: \.isWhitespace).dropFirst().drop(while: \.isWhitespace)
+      if body.isEmpty || body.hasPrefix("=") { return .sharedString }
+      return .formula
+    }
     // Text such as 02134 is saved as text, so other apps keep its zero.
     if cell.isText == true, !cell.raw.isEmpty { return .sharedString }
     // A typed TRUE or FALSE is a boolean, saved as one so other apps read it the same way.
@@ -2104,12 +2127,29 @@ public nonisolated enum XLSXCodec {
     if upper == "TRUE" || upper == "FALSE" { return .boolean }
     // A typed #N/A is an error value, saved as one (`t="e"`), not as the text #N/A.
     if CellValue.literalErrorCodes.contains(upper) { return .error }
-    if Double(cell.raw) != nil, !cell.raw.contains(where: \.isLetter) { return .number }
+    if isPlainDecimal(cell.raw) { return .number }
+    // `25%`, `1,234` and `$1.50` as typed or read from a CSV are numbers in the grid. Saved as
+    // their text, other apps and the next open read text, and sums left them out (Dec 14).
+    if case .number(let value) = CellValue.fromLiteralRaw(cell.raw), value.isFinite {
+      return .number
+    }
     if !cell.raw.isEmpty { return .sharedString }
     if cell.importedFormulaResult != nil { return .spilled }
     if cell.format != nil { return .emptyFormatted }
     return .skip
   }
+
+  /// The `<v>` text of a number cell: what was typed when it is already a plain decimal,
+  /// otherwise the number it reads as (`25%` is 0.25).
+  static func exportNumberText(_ raw: String) -> String {
+    if isPlainDecimal(raw) { return raw }
+    guard case .number(let value) = CellValue.fromLiteralRaw(raw) else { return raw }
+    if value.rounded() == value, abs(value) < 1e15 { return String(Int(value)) }
+    return String(value)
+  }
+
+  /// A number as a file stores it. See `CellValue.isPlainDecimal`.
+  static func isPlainDecimal(_ text: String) -> Bool { CellValue.isPlainDecimal(text) }
 
   public static func escapeXML(_ string: String) -> String {
     string

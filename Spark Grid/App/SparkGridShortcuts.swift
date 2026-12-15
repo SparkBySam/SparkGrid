@@ -17,13 +17,18 @@ enum WorkbookShortcutError: Error, CustomLocalizedStringResourceConvertible, Loc
   var message: String {
     switch self {
     case .cellNotUnderstood(let text):
-      "“\(text)” isn’t a cell. Use a cell such as B2, or Sales!B2 for a cell on another sheet."
+      String(
+        localized:
+          "“\(text)” isn’t a cell. Use a cell such as B2, or Sales!B2 for a cell on another sheet.")
     case .noSuchSheet(let name):
-      "The workbook has no sheet named “\(name)”."
+      String(localized: "The workbook has no sheet named “\(name)”.")
     case .noFileLocation:
-      "Spark Grid was given the file’s contents but not where it is, so it can’t open it. Pass the file from Files or Finder."
+      String(
+        localized:
+          "Spark Grid was given the file’s contents but not where it is, so it can’t open it. Pass the file from Files or Finder."
+      )
     case .unreadable(let reason):
-      "Spark Grid couldn’t read the file: \(reason)"
+      String(localized: "Spark Grid couldn’t read the file: \(reason)")
     }
   }
 
@@ -281,7 +286,9 @@ struct SetCellIntent: AppIntent {
     let csv = file.filename.lowercased().hasSuffix(".csv")
     let data: Data =
       if csv {
-        Data(CSVCodec.exportCSV(from: changed.activeSheet).utf8)
+        Data(
+          CSVCodec.exportCSV(from: FormulaCacheWriter.prepare(changed, stamp: stamp).activeSheet)
+            .utf8)
       } else {
         try await Task.detached(priority: .userInitiated) {
           try XLSXCodec.exportWorkbook(

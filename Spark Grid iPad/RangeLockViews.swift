@@ -61,12 +61,12 @@ struct RangeLockView: View {
             Text("The passwords don't match.").foregroundStyle(.red)
           } else if isLock {
             Text(
-              "Nothing in \(range?.a1Label ?? "the range") can be typed over, formatted, cleared "
-                + "or moved until the lock is removed, whether the sheet is protected or not.")
+              "Nothing in \(range?.a1Label ?? "the range") can be typed over, formatted, cleared or moved until the lock is removed, whether the sheet is protected or not."
+            )
           } else {
             Text(
-              "\(range?.a1Label ?? "The range") stays open to typing when the sheet is "
-                + "protected. With a password, it opens once the password is given.")
+              "\(range?.a1Label ?? "The range") stays open to typing when the sheet is protected. With a password, it opens once the password is given."
+            )
           }
         }
       }

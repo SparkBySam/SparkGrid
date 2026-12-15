@@ -29,10 +29,18 @@ public nonisolated struct PreviewPresentation: Sendable {
   /// True when some formulas had no saved result and were not calculated.
   public let hasUncalculatedFormulas: Bool
 
-  public init(workbook: Workbook, results: [Int: [CellAddress: CellValue]], skipped: Bool) {
+  /// The given results win over results saved in the file: the app's own values, which are
+  /// current after edits (a copy as an HTML table).
+  private let resultsFirst: Bool
+
+  public init(
+    workbook: Workbook, results: [Int: [CellAddress: CellValue]], skipped: Bool,
+    resultsFirst: Bool = false
+  ) {
     self.workbook = workbook
     calculated = results
     hasUncalculatedFormulas = skipped
+    self.resultsFirst = resultsFirst
   }
 
   /// Calculates what the file left out. Runs on any thread, as the parallel recalculation's
@@ -65,6 +73,7 @@ public nonisolated struct PreviewPresentation: Sendable {
   public func value(sheet index: Int, at address: CellAddress) -> CellValue? {
     let cell = workbook.sheets[index].cell(at: address)
     guard FormulaSyntax.isFormula(cell.raw) else { return nil }
+    if resultsFirst, let value = calculated[index]?[address] { return value }
     return cell.cachedFormulaValue ?? calculated[index]?[address]
   }
 
@@ -74,7 +83,19 @@ public nonisolated struct PreviewPresentation: Sendable {
       let value = value(sheet: index, at: address) ?? .blank
       return CellFormatRenderer.displayText(for: value, format: cell.format, fallbackRaw: "")
     }
+    if let number = plainNumber(cell) { return CellValue.number(number).displayString }
     return CellFormatRenderer.displayText(raw: cell.raw, format: cell.format)
+  }
+
+  /// A typed number in General, as the grid shows it: "-45.10" shows -45.1 and "1,234.56" shows
+  /// 1234.56. Pictures drew the typed text (1.10 bug hunt round two, Dec 8). Nil for text,
+  /// formulas, formatted cells, and amounts typed with $ or %.
+  private func plainNumber(_ cell: Cell) -> Double? {
+    if let format = cell.format, format.numberFormat != .general || format.formatCode != nil {
+      return nil
+    }
+    guard cell.isText != true, !FormulaSyntax.isFormula(cell.raw) else { return nil }
+    return CellValue.numberReadingGroupCommas(cell.raw.trimmingCharacters(in: .whitespaces))
   }
 
   /// The number a cell shows in General, for a picture that rounds it to fit its column as the
@@ -88,9 +109,7 @@ public nonisolated struct PreviewPresentation: Sendable {
     let value: CellValue
     if FormulaSyntax.isFormula(cell.raw) {
       value = self.value(sheet: index, at: address) ?? .blank
-    } else if cell.isText != true,
-      let number = Double(cell.raw.trimmingCharacters(in: .whitespaces))
-    {
+    } else if let number = plainNumber(cell) {
       value = .number(number)
     } else {
       return nil
@@ -114,7 +133,9 @@ public nonisolated struct PreviewPresentation: Sendable {
       }
     } else {
       let trimmed = cell.raw.trimmingCharacters(in: .whitespaces)
-      isNumber = !trimmed.isEmpty && Double(trimmed) != nil
+      isNumber =
+        cell.isText != true && !trimmed.isEmpty
+        && (Double(trimmed) != nil || CellValue.numberReadingGroupCommas(trimmed) != nil)
     }
     var alignment = format?.horizontalAlign ?? .general
     if alignment == .general {

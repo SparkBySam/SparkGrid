@@ -6,6 +6,8 @@ struct PivotFieldsSheet: View {
   @Bindable var viewModel: SpreadsheetViewModel
   let pivot: SheetPivot
   let onDismiss: () -> Void
+  /// A pivot just made by Insert PivotTable: Cancel takes it and its sheet away again.
+  let isNew: Bool
 
   private enum Area: String, CaseIterable, Identifiable {
     case rows = "Rows"
@@ -21,7 +23,11 @@ struct PivotFieldsSheet: View {
   /// Fields whose cells are dates, which can be grouped.
   private let dateFields: Set<Int>
 
-  init(viewModel: SpreadsheetViewModel, pivot: SheetPivot, onDismiss: @escaping () -> Void) {
+  init(
+    viewModel: SpreadsheetViewModel, pivot: SheetPivot, onDismiss: @escaping () -> Void,
+    isNew: Bool = false
+  ) {
+    self.isNew = isNew
     self.viewModel = viewModel
     self.pivot = pivot
     self.onDismiss = onDismiss
@@ -40,8 +46,12 @@ struct PivotFieldsSheet: View {
       subtitle: "From \(sourceLabel)",
       primaryTitle: "Update",
       primaryDisabled: false,
-      onCancel: onDismiss,
+      onCancel: {
+        if isNew { viewModel.discardNewPivot(pivot.id) }
+        onDismiss()
+      },
       onPrimary: {
+        if isNew { viewModel.keepNewPivot(pivot.id) }
         viewModel.applyPivot(pivot.id, definition: definition)
         onDismiss()
       },
@@ -130,7 +140,7 @@ struct PivotFieldsSheet: View {
   @ViewBuilder
   private func areaBox(_ area: Area) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      SparkDialogSection(title: area.rawValue)
+      SparkDialogSection(title: "\(area.localizedName)")
       SparkDialogGroup {
         let items = entries(area)
         if items.isEmpty {
@@ -283,8 +293,8 @@ extension Array {
 enum PivotPresenter {
   /// Makes a pivot table of the selection on a new sheet, then asks for its fields.
   static func create(from viewModel: SpreadsheetViewModel, in window: NSWindow? = nil) {
-    guard let pivot = viewModel.createPivot() else { return }
-    editFields(of: pivot, from: viewModel, in: window)
+    guard let pivot = viewModel.createPivot(deferringUndo: true) else { return }
+    editFields(of: pivot, from: viewModel, in: window, isNew: true)
   }
 
   static func editSelected(from viewModel: SpreadsheetViewModel, in window: NSWindow? = nil) {
@@ -294,11 +304,12 @@ enum PivotPresenter {
   }
 
   private static func editFields(
-    of pivot: SheetPivot, from viewModel: SpreadsheetViewModel, in window: NSWindow?
+    of pivot: SheetPivot, from viewModel: SpreadsheetViewModel, in window: NSWindow?,
+    isNew: Bool = false
   ) {
     viewModel.commitEditIfNeeded()
     SparkDialogPresenter.present(title: "PivotTable Fields", width: 540, in: window) { close in
-      PivotFieldsSheet(viewModel: viewModel, pivot: pivot, onDismiss: close)
+      PivotFieldsSheet(viewModel: viewModel, pivot: pivot, onDismiss: close, isNew: isNew)
     }
   }
 }

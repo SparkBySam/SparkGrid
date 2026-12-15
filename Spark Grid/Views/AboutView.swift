@@ -8,9 +8,9 @@ private enum AppMetadata {
     let version = info?["CFBundleShortVersionString"] as? String ?? "—"
     let build = info?["CFBundleVersion"] as? String ?? "—"
     if build.isEmpty || build == version {
-      return "Version \(version)"
+      return String(localized: "Version \(version)")
     }
-    return "Version \(version) (\(build))"
+    return String(localized: "Version \(version) (\(build))")
   }
 
   static var copyrightString: String {
@@ -102,8 +102,7 @@ struct AboutView: View {
         .buttonStyle(.plain)
 
         Text(
-          "Uses ZIPFoundation and CoreXLSX (open-source licenses). "
-            + "Set in Bricolage Grotesque and Figtree (SIL Open Font License)."
+          "Uses ZIPFoundation and CoreXLSX (open-source licenses). Set in Bricolage Grotesque and Figtree (SIL Open Font License)."
         )
         .font(.sparkBody(size: 10))
         .foregroundStyle(SparkStyle.secondaryLabel)

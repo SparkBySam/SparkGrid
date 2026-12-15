@@ -67,20 +67,28 @@ extension SpreadsheetViewModel {
   private func report(_ outcome: FlashFillOutcome) -> FlashFillOutcome {
     switch outcome {
     case .filled(let count):
-      flashFillNotice = "Flash Fill filled \(count) \(count == 1 ? "cell" : "cells")."
+      flashFillNotice = String(
+        localized:
+          "Flash Fill filled \(count) \(count == 1 ? String(localized: "cell") : String(localized: "cells"))."
+      )
     case .failed(let failure):
       NSSound.beep()
       switch failure {
       case .noExamples:
         flashFillNotice =
-          "Type one or two results next to your data, then choose Flash Fill in that column."
+          String(
+            localized:
+              "Type one or two results next to your data, then choose Flash Fill in that column.")
       case .nothingToFill:
-        flashFillNotice = "There are no empty cells next to the data to fill."
+        flashFillNotice = String(localized: "There are no empty cells next to the data to fill.")
       case .noPattern:
-        flashFillNotice = "Flash Fill couldn't find how your results were made from the data."
+        flashFillNotice = String(
+          localized: "Flash Fill couldn't find how your results were made from the data.")
       case .ambiguous:
         flashFillNotice =
-          "More than one pattern fits. Type another example where they differ, then try again."
+          String(
+            localized:
+              "More than one pattern fits. Type another example where they differ, then try again.")
       }
     }
     return outcome

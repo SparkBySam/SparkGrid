@@ -77,8 +77,8 @@ struct GoalSeekView: View {
     let result = Self.shown(outcome.result)
     let cell = changingCell.uppercased()
     return outcome.found
-      ? "Found it: \(cell) = \(input) gives \(result)"
-      : "No exact answer. The closest: \(cell) = \(input) gives \(result)"
+      ? String(localized: "Found it: \(cell) = \(input) gives \(result)")
+      : String(localized: "No exact answer. The closest: \(cell) = \(input) gives \(result)")
   }
 
   /// Six decimals at most here; Keep writes the full answer, as on the Mac.

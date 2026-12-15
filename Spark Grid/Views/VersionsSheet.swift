@@ -25,12 +25,14 @@ struct VersionsSheet: View {
   @State private var selection: Int?
   @State private var failure: String?
 
-  private var fileName: String { store.fileURL?.lastPathComponent ?? "This workbook" }
+  private var fileName: String {
+    store.fileURL?.lastPathComponent ?? String(localized: "This workbook")
+  }
 
   var body: some View {
     SparkDialog(
       title: "Versions",
-      subtitle: fileName,
+      subtitle: "\(fileName)",
       primaryTitle: "Restore",
       primaryDisabled: selection == nil,
       cancelTitle: "Close",
@@ -43,8 +45,7 @@ struct VersionsSheet: View {
       content: {
         if versions.isEmpty {
           Text(
-            "No earlier versions yet. Spark Grid keeps one each time you save, and while "
-              + "autosave is on, one every ten minutes."
+            "No earlier versions yet. Spark Grid keeps one each time you save, and while autosave is on, one every ten minutes."
           )
           .font(.system(size: 12))
           .foregroundStyle(SparkStyle.secondaryLabel)
@@ -62,8 +63,7 @@ struct VersionsSheet: View {
             .frame(maxHeight: 260)
           }
           Text(
-            "Preview opens the version in a new window with what changed since shaded. Restore "
-              + "replaces the workbook with it; Edit › Undo puts it back."
+            "Preview opens the version in a new window with what changed since shaded. Restore replaces the workbook with it; Edit › Undo puts it back."
           )
           .font(.system(size: 11))
           .foregroundStyle(SparkStyle.secondaryLabel)
@@ -111,7 +111,7 @@ struct VersionsSheet: View {
     do {
       return try SpreadsheetDocumentStore.readDocument(at: version.url).workbook
     } catch {
-      failure = "Couldn't read that version: \(error.localizedDescription)"
+      failure = String(localized: "Couldn't read that version: \(error.localizedDescription)")
       return nil
     }
   }
@@ -129,7 +129,7 @@ struct VersionsSheet: View {
     guard let copy = WorkbookVersions.temporaryCopy(of: version, from: store.fileURL),
       let earlier = try? SpreadsheetDocumentStore.readDocument(at: copy).workbook
     else {
-      failure = "Couldn't read that version."
+      failure = String(localized: "Couldn't read that version.")
       return
     }
     let now = store.activeViewModel?.workbook ?? store.document.workbook

@@ -101,7 +101,7 @@ struct SpreadsheetChartsPanel: View {
     return VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .top, spacing: 6) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(title.isEmpty ? "Untitled chart" : title)
+          Text(title.isEmpty ? String(localized: "Untitled chart") : title)
             .font(.system(size: 13, weight: .semibold))
             .lineLimit(2)
           Text(subtitle)
@@ -191,12 +191,13 @@ struct SpreadsheetChartsPanel: View {
     let selected = viewModel.selectedImportedChartID == placement.id
     let count = chart.series.count
     let subtitle =
-      "\(EditImportedChartSheet.title(chart.kind))\(chart.isStacked ? ", stacked" : ""), "
-      + "\(count) series"
+      chart.isStacked
+      ? String(localized: "\(EditImportedChartSheet.title(chart.kind)), stacked, \(count) series")
+      : String(localized: "\(EditImportedChartSheet.title(chart.kind)), \(count) series")
     return VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .top, spacing: 6) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(title.isEmpty ? "Untitled chart" : title)
+          Text(title.isEmpty ? String(localized: "Untitled chart") : title)
             .font(.system(size: 13, weight: .semibold))
             .lineLimit(2)
           Text(subtitle)
@@ -246,7 +247,7 @@ struct SpreadsheetChartsPanel: View {
     let from = CellAddress(row: placement.from.row, col: placement.from.col)
     guard let to = placement.to else { return "At \(from.a1)" }
     let end = CellAddress(row: to.row, col: to.col)
-    return "Over \(CellRange(start: from, end: end).a1Label)"
+    return String(localized: "Over \(CellRange(start: from, end: end).a1Label)")
   }
 
   private func plottedPoints(for chart: SheetChart) -> [ChartPreviewSeries.Point] {
@@ -593,9 +594,10 @@ struct SheetChartView: View {
   private var emptyDetail: String {
     switch chart.valueMode {
     case .count:
-      return "No category labels in the selected range."
+      return String(localized: "No category labels in the selected range.")
     case .values:
-      return "Pick a numeric Value (Y) column, or switch Values to “Count of rows”."
+      return String(
+        localized: "Pick a numeric Value (Y) column, or switch Values to “Count of rows”.")
     }
   }
 
@@ -616,7 +618,6 @@ struct SheetChartView: View {
     xDomain: ClosedRange<Double>
   ) -> some View {
     let points = renderPoints
-    let labelIndexes = ChartCategoryLabelLayout.labelIndexes(count: points.count)
     let series = seriesPaint()
     // Paint each mark directly. `foregroundStyle(by:)` together with
     // `chartForegroundStyleScale` (keyed by the same indexes as the X axis)
@@ -701,14 +702,9 @@ struct SheetChartView: View {
         }
       }
     }
-    .chartXAxis {
-      if chart.showsGridlines {
-        AxisMarks(values: labelIndexes.map(Double.init)) { _ in
-          AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-            .foregroundStyle(Color.secondary.opacity(0.15))
-        }
-      }
-    }
+    // Gridlines run across from the value axis only, as on iPad and in the saved file. Lines at
+    // each category ran up through every bar (1.10 bug hunt round two, G1).
+    .chartXAxis(.hidden)
     .chartOverlay { proxy in
       GeometryReader { geo in
         if let plotAnchor = proxy.plotFrame {
@@ -738,7 +734,12 @@ struct SheetChartView: View {
     .Placement]
   {
     let points = renderPoints
-    let indexes = ChartCategoryLabelLayout.labelIndexes(count: points.count)
+    let lastPoint = points.indices.last
+    let indexes = ChartCategoryLabelLayout.labelIndexes(
+      labels: points.indices.map {
+        $0 == lastPoint ? points[$0].label : Self.displayLabel(points[$0].label)
+      },
+      plotWidth: plot.width, fontSize: 8)
     let lastIndex = indexes.last
     let items = indexes.compactMap { index -> ChartCategoryLabelLayout.Item? in
       guard points.indices.contains(index) else { return nil }
@@ -825,7 +826,7 @@ struct SheetChartView: View {
           if let point = points.first(where: { $0.id == index }) {
             ChartHoverBubble(
               text:
-                "\(point.label)\n\(point.value.formatted(.number.precision(.fractionLength(0...2))))"
+                "\(point.label)\n\(RegionalNumbers.shown(point.value, decimals: 0...2))"
             )
             .position(
               x: min(max(local.x, 60), max(60, geo.size.width - 60)), y: max(16, local.y - 22))
@@ -854,7 +855,7 @@ struct SheetChartView: View {
   private static func formatAxisNumber(_ value: Double) -> String {
     let absValue = abs(value)
     if absValue >= 1_000_000 {
-      return String(format: "%.1fM", value / 1_000_000)
+      return NumberMarks.display.localized(String(format: "%.1fM", value / 1_000_000))
     }
     if absValue >= 10_000 {
       return String(format: "%.0fK", value / 1_000)
@@ -862,7 +863,7 @@ struct SheetChartView: View {
     if value.rounded() == value, absValue < 1e9 {
       return String(Int(value))
     }
-    return String(format: "%.1f", value)
+    return NumberMarks.display.localized(String(format: "%.1f", value))
   }
 
   private static func displayLabel(_ label: String) -> String {

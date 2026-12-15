@@ -636,7 +636,9 @@ extension FormulaEvaluator {
     }
     let whole = parts[0].replacingOccurrences(of: group, with: "")
     let joined = parts.count == 2 ? whole + "." + parts[1] : whole
-    guard let n = Double(joined.isEmpty ? "0" : joined) else { return .error(.value) }
+    guard let n = CellValue.plainDecimal(joined.isEmpty ? "0" : joined) else {
+      return .error(.value)
+    }
     return .number(n / divide)
   }
 

@@ -17,9 +17,9 @@ enum ScrollBarVisibility: String, CaseIterable, Identifiable {
 
   var title: String {
     switch self {
-    case .automatic: return "Automatic"
-    case .always: return "Always"
-    case .whenScrolling: return "When scrolling"
+    case .automatic: return String(localized: "Automatic")
+    case .always: return String(localized: "Always")
+    case .whenScrolling: return String(localized: "When scrolling")
     }
   }
 }
@@ -35,8 +35,8 @@ enum ScrollBarLength: String, CaseIterable, Identifiable {
 
   var title: String {
     switch self {
-    case .rowsInUse: return "Rows in use"
-    case .wholeGrid: return "Whole grid"
+    case .rowsInUse: return String(localized: "Rows in use")
+    case .wholeGrid: return String(localized: "Whole grid")
     }
   }
 }
@@ -50,9 +50,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
 
   var title: String {
     switch self {
-    case .system: return "System"
-    case .light: return "Light"
-    case .dark: return "Dark"
+    case .system: return String(localized: "System")
+    case .light: return String(localized: "Light")
+    case .dark: return String(localized: "Dark")
     }
   }
 
@@ -137,26 +137,34 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
 
   var detail: String {
     switch self {
-    case .copyFormulas: return "Copies the formulas, not their results"
-    case .pasteFormulas: return "Pastes formulas and adjusts their references"
-    case .pasteValues: return "Pastes results only, without formulas or formats"
-    case .fillDown: return "Copies the top row down the selection"
-    case .fillRight: return "Copies the left column across the selection"
-    case .convertToValues: return "Replaces the selected formulas with their results"
-    case .autoSum: return "Adds the numbers above or to the left"
-    case .clearFormats: return "Takes fonts, colors, borders and number formats off the selection"
-    case .flashFill: return "Fills the column from the pattern of results typed beside the data"
-    case .goTo: return "Puts the cursor in the name box: type a cell, range or name"
-    case .editCell: return "Edits the selected cell with the cursor at the end"
-    case .openDropdown: return "Opens a cell's dropdown list"
-    case .formulaHelp: return "Writes or explains a formula with Apple Intelligence"
-    case .groupRowsOrColumns: return "Groups the selected rows or columns"
-    case .ungroupRowsOrColumns: return "Ungroups the selected rows or columns"
+    case .copyFormulas: return String(localized: "Copies the formulas, not their results")
+    case .pasteFormulas: return String(localized: "Pastes formulas and adjusts their references")
+    case .pasteValues: return String(localized: "Pastes results only, without formulas or formats")
+    case .fillDown: return String(localized: "Copies the top row down the selection")
+    case .fillRight: return String(localized: "Copies the left column across the selection")
+    case .convertToValues:
+      return String(localized: "Replaces the selected formulas with their results")
+    case .autoSum: return String(localized: "Adds the numbers above or to the left")
+    case .clearFormats:
+      return String(localized: "Takes fonts, colors, borders and number formats off the selection")
+    case .flashFill:
+      return String(localized: "Fills the column from the pattern of results typed beside the data")
+    case .goTo:
+      return String(localized: "Puts the cursor in the name box: type a cell, range or name")
+    case .editCell: return String(localized: "Edits the selected cell with the cursor at the end")
+    case .openDropdown: return String(localized: "Opens a cell's dropdown list")
+    case .formulaHelp:
+      return String(localized: "Writes or explains a formula with Apple Intelligence")
+    case .groupRowsOrColumns: return String(localized: "Groups the selected rows or columns")
+    case .ungroupRowsOrColumns: return String(localized: "Ungroups the selected rows or columns")
     default: return ""
     }
   }
 
-  var displayName: String {
+  /// The action's name in the person's language.
+  var displayName: String { englishName.localized }
+
+  private var englishName: String {
     switch self {
     case .copy: return "Copy"
     case .cut: return "Cut"
@@ -177,7 +185,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
     case .clearFormats: return "Clear Formats"
     case .flashFill: return "Flash Fill"
     case .newWorkbook: return "New Spreadsheet"
-    case .newFromTemplate: return "New from Template"
+    case .newFromTemplate: return String(localized: "New from Template")
     case .open: return "Open"
     case .saveAs: return "Save As"
     case .print: return "Print"
@@ -192,7 +200,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Codable {
     case .insertLink: return "Insert Link"
     case .formulaHelp: return "Formula Help"
     case .groupRowsOrColumns: return "Group"
-    case .ungroupRowsOrColumns: return "Ungroup"
+    case .ungroupRowsOrColumns: return String(localized: "Ungroup")
     case .zoomIn: return "Zoom In"
     case .zoomOut: return "Zoom Out"
     case .actualSize: return "Actual Size"
@@ -451,7 +459,9 @@ final class AppSettings {
   static let reservedShortcuts: [StoredShortcut: String] = {
     let command = NSEvent.ModifierFlags.command.rawValue
     let pairs: [(String, String)] = [
-      ("q", "Quit"), ("w", "Close"), ("h", "Hide"), ("m", "Minimize"), (",", "Settings"),
+      ("q", String(localized: "Quit")), ("w", String(localized: "Close")),
+      ("h", String(localized: "Hide")), ("m", String(localized: "Minimize")),
+      (",", String(localized: "Settings")),
     ]
     return Dictionary(
       uniqueKeysWithValues: pairs.map { (StoredShortcut(key: $0.0, modifiers: command), $0.1) })
@@ -484,12 +494,12 @@ final class AppSettings {
 
   static func label(forInterval seconds: Int) -> String {
     switch seconds {
-    case 10: return "Every 10 seconds"
-    case 30: return "Every 30 seconds"
-    case 60: return "Every minute"
-    case 120: return "Every 2 minutes"
-    case 300: return "Every 5 minutes"
-    default: return "Every \(seconds) seconds"
+    case 10: return String(localized: "Every 10 seconds")
+    case 30: return String(localized: "Every 30 seconds")
+    case 60: return String(localized: "Every minute")
+    case 120: return String(localized: "Every 2 minutes")
+    case 300: return String(localized: "Every 5 minutes")
+    default: return String(localized: "Every \(seconds) seconds")
     }
   }
 

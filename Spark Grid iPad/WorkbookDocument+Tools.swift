@@ -13,11 +13,11 @@ extension WorkbookDocument {
 
     var title: String {
       switch self {
-      case .xlsx: "Workbook (.xlsx)"
-      case .csv: "CSV, this sheet (.csv)"
-      case .tsv: "Tab-separated text, this sheet (.tsv)"
-      case .ods: "OpenDocument (.ods)"
-      case .html: "Web page (.html)"
+      case .xlsx: String(localized: "Workbook (.xlsx)")
+      case .csv: String(localized: "CSV, this sheet (.csv)")
+      case .tsv: String(localized: "Tab-separated text, this sheet (.tsv)")
+      case .ods: String(localized: "OpenDocument (.ods)")
+      case .html: String(localized: "Web page (.html)")
       }
     }
   }
@@ -55,11 +55,11 @@ extension WorkbookDocument {
 
     var title: String {
       switch self {
-      case .sum: "Sum"
-      case .average: "Average"
-      case .count: "Count Numbers"
-      case .max: "Max"
-      case .min: "Min"
+      case .sum: String(localized: "Sum")
+      case .average: String(localized: "Average")
+      case .count: String(localized: "Count Numbers")
+      case .max: String(localized: "Max")
+      case .min: String(localized: "Min")
       }
     }
   }
@@ -91,7 +91,7 @@ extension WorkbookDocument {
     undoManager?.beginUndoGrouping()
     defer {
       undoManager?.endUndoGrouping()
-      undoManager?.setActionName("AutoSum")
+      undoManager?.setActionName(String(localized: "AutoSum"))
     }
     for col in n.minCol...lastCol {
       let top = CellAddress(row: n.minRow, col: col)
@@ -155,7 +155,8 @@ extension WorkbookDocument {
     GoalSeek.Outcome, GoalSeekProblem
   > {
     guard let target = locate(setCell), let input = locate(changingCell) else {
-      return .failure(.message("Give cells such as B5 or Sheet2!B5, and a number to reach."))
+      return .failure(
+        .message(String(localized: "Give cells such as B5 or Sheet2!B5, and a number to reach.")))
     }
     let book = workbook
     switch GoalSeek.run(
@@ -165,12 +166,19 @@ extension WorkbookDocument {
     case .success(let found): return .success(found)
     case .failure(.setCellHasNoFormula):
       return .failure(
-        .message("\(setCell.uppercased()) needs a formula that depends on the cell to change."))
+        .message(
+          String(
+            localized: "\(setCell.uppercased()) needs a formula that depends on the cell to change."
+          )))
     case .failure(.changingCellHasFormula):
       return .failure(
-        .message("\(changingCell.uppercased()) holds a formula; pick a cell with a number in it."))
+        .message(
+          String(
+            localized:
+              "\(changingCell.uppercased()) holds a formula; pick a cell with a number in it.")))
     case .failure(.notANumber):
-      return .failure(.message("The formula doesn't give a number. Check the cells."))
+      return .failure(
+        .message(String(localized: "The formula doesn't give a number. Check the cells.")))
     }
   }
 

@@ -57,7 +57,7 @@ struct DropdownListView: View {
       Form {
         Section {
           Picker("Choices", selection: $mode) {
-            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+            ForEach(Mode.allCases) { Text($0.localizedName).tag($0) }
           }
           .pickerStyle(.segmented)
         } footer: {

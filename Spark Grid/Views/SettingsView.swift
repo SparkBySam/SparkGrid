@@ -14,10 +14,10 @@ struct SettingsView: View {
 
     var title: String {
       switch self {
-      case .general: "General"
-      case .shortcuts: "Shortcuts"
-      case .assistants: "AI"
-      case .about: "About"
+      case .general: String(localized: "General")
+      case .shortcuts: String(localized: "Shortcuts")
+      case .assistants: String(localized: "AI")
+      case .about: String(localized: "About")
       }
     }
 
@@ -91,11 +91,13 @@ struct SettingsView: View {
         SparkDialogDivider()
         linkRow("Support page", systemImage: "questionmark.circle") { LegalLinks.openSupport() }
         SparkDialogDivider()
-        linkRow("Terms of use and licenses", systemImage: "doc.text") {
+        linkRow(String(localized: "Terms of use and licenses"), systemImage: "doc.text") {
           LegalLinks.openTermsOfUse()
         }
         SparkDialogDivider()
-        linkRow("Privacy policy", systemImage: "hand.raised") { LegalLinks.openPrivacy() }
+        linkRow(String(localized: "Privacy policy"), systemImage: "hand.raised") {
+          LegalLinks.openPrivacy()
+        }
         SparkDialogDivider()
         linkRow("Spark Suite", systemImage: "square.grid.2x2") { LegalLinks.openSparkSuite() }
       }
@@ -113,7 +115,7 @@ struct SettingsView: View {
         Image(systemName: systemImage)
           .foregroundStyle(SparkStyle.secondaryLabel)
           .frame(width: 18)
-        Text(title)
+        Text(title.localized)
           .font(.system(size: 13))
           .foregroundStyle(SparkStyle.label)
         Spacer()
@@ -180,9 +182,7 @@ private struct AssistantSettingsTab: View {
         }
       }
       Text(
-        "Formula Help (Insert › Formula Help) and chart suggestions (Insert › Chart, Describe it) "
-          + "use the model built into your Mac. Your cells and questions stay on this Mac and "
-          + "are never sent anywhere. Off: both leave the menus."
+        "Formula Help (Insert › Formula Help) and chart suggestions (Insert › Chart, Describe it) use the model built into your Mac. Your cells and questions stay on this Mac and are never sent anywhere. Off: both leave the menus."
       )
       .font(.system(size: 11))
       .foregroundStyle(SparkStyle.secondaryLabel)
@@ -190,9 +190,7 @@ private struct AssistantSettingsTab: View {
 
       SparkDialogSection(title: "Assistants")
       Text(
-        "AI assistants on this Mac can read and change your open workbooks: list sheets, read "
-          + "values and formulas, write cells, add sheets, save and export. Everything stays on "
-          + "this Mac. One Undo takes back each change an assistant makes."
+        "AI assistants on this Mac can read and change your open workbooks: list sheets, read values and formulas, write cells, add sheets, save and export. Everything stays on this Mac. One Undo takes back each change an assistant makes."
       )
       .font(.system(size: 12))
       .foregroundStyle(SparkStyle.label)
@@ -201,18 +199,18 @@ private struct AssistantSettingsTab: View {
       SparkDialogSection(title: "Connect")
       SparkDialogGroup {
         copyRow(
-          "Claude Desktop, Cursor and others", detail: "Whole config file",
+          "Claude Desktop, Cursor and others", detail: String(localized: "Whole config file"),
           text: Self.desktopConfig)
         SparkDialogDivider()
-        copyRow("Claude Code", detail: "Terminal command", text: Self.claudeCodeLine)
+        copyRow(
+          "Claude Code", detail: String(localized: "Terminal command"), text: Self.claudeCodeLine)
         SparkDialogDivider()
-        copyRow("Helper path", detail: "For any other assistant", text: Self.helperPath)
+        copyRow(
+          "Helper path", detail: String(localized: "For any other assistant"), text: Self.helperPath
+        )
       }
       Text(
-        "The config file can be pasted as is into an assistant with no MCP servers yet. If it "
-          + "already has some, add the spark-grid entry inside its mcpServers. "
-          + "The first time an assistant uses Spark Grid, macOS asks whether it may. To change that "
-          + "later, open System Settings › Privacy & Security › Automation."
+        "The config file can be pasted as is into an assistant with no MCP servers yet. If it already has some, add the spark-grid entry inside its mcpServers. The first time an assistant uses Spark Grid, macOS asks whether it may. To change that later, open System Settings › Privacy & Security › Automation."
       )
       .font(.system(size: 11))
       .foregroundStyle(SparkStyle.secondaryLabel)
@@ -225,16 +223,16 @@ private struct AssistantSettingsTab: View {
 
   private var appleIntelligenceStatus: String {
     switch FormulaHelper.availability {
-    case .available: return "Ready on this Mac"
-    case .needsAppleIntelligence: return "Turn on in System Settings"
-    case .unsupported: return "Not on this Mac"
+    case .available: return String(localized: "Ready on this Mac")
+    case .needsAppleIntelligence: return String(localized: "Turn on in System Settings")
+    case .unsupported: return String(localized: "Not on this Mac")
     }
   }
 
-  private func copyRow(_ title: String, detail: String, text: String) -> some View {
+  private func copyRow(_ title: LocalizedStringKey, detail: String, text: String) -> some View {
     SparkDialogRow(label: title) {
       HStack(spacing: 8) {
-        Text(copied == text ? "Copied" : detail)
+        Text(copied == text ? String(localized: "Copied") : detail)
           .font(.system(size: 11))
           .foregroundStyle(SparkStyle.secondaryLabel)
         Button("Copy") {
@@ -252,15 +250,52 @@ private struct AssistantSettingsTab: View {
 
 private struct GeneralSettingsTab: View {
   @Bindable var settings: AppSettings
+  @State private var contentHeight: CGFloat = 600
+
+  /// The tallest the tab grows: the screen's height less the title bar, the tab bar and a
+  /// margin.
+  private static var maxHeight: CGFloat {
+    let screen = NSScreen.main?.visibleFrame.height ?? 800
+    return max(320, screen - 105)
+  }
 
   var body: some View {
-    // Scrolls: the tab has grown past the window's height, and the bottom rows were cut off
-    // with no way to reach them (Sam, Dec 3).
+    // As tall as its rows when the screen has room; otherwise it scrolls, with the scroll bar
+    // showing. At a fixed 600 points the last rows were cut off and nothing said the tab
+    // scrolls (Sam, Dec 3; a customer, Dec 11).
     ScrollView {
       content
         .padding(20)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
     }
-    .frame(height: 600, alignment: .top)
+    .scrollIndicators(contentHeight > Self.maxHeight ? .visible : .automatic)
+    .modifier(MoreBelowHint(contentHeight: contentHeight, visibleHeight: Self.maxHeight))
+    .frame(height: min(contentHeight, Self.maxHeight), alignment: .top)
+    .onChange(of: numberStyle) { saveNumberSettings() }
+    .onChange(of: currencySymbol) { old, new in
+      // A newly chosen symbol starts on the side its region writes it: € after, £ before.
+      if old.isEmpty || !new.isEmpty {
+        currencyAfter = RegionalNumbers.usualSide(of: new, else: currencyAfter)
+      }
+      saveNumberSettings()
+    }
+    .onChange(of: currencyAfter) { saveNumberSettings() }
+  }
+
+  @State private var numberStyle = RegionalNumbers.style
+  @State private var currencySymbol =
+    RegionalNumbers.currencyFollowsRegion ? "" : RegionalNumbers.currency.symbol
+  @State private var currencyAfter = RegionalNumbers.currency.after
+
+  /// Saves the Numbers choices and redraws open sheets with them.
+  private func saveNumberSettings() {
+    RegionalNumbers.style = numberStyle
+    if currencySymbol.isEmpty {
+      RegionalNumbers.currencyFollowsRegion = true
+    } else {
+      RegionalNumbers.currency = CurrencyChoice(symbol: currencySymbol, after: currencyAfter)
+    }
+    NotificationCenter.default.post(name: SparkTheme.didChangeNotification, object: nil)
   }
 
   private var content: some View {
@@ -276,17 +311,15 @@ private struct GeneralSettingsTab: View {
         SparkDialogRow(label: "Accent color") {
           SparkSegmentedPicker(
             selection: $settings.useSystemAccent,
-            options: [(false, "Spark amber"), (true, "macOS accent")])
+            options: [(false, String(localized: "Spark amber")), (true, "macOS accent")])
         }
         SparkDialogDivider()
         SparkDialogRow(label: "Readable text on filled cells") {
           SparkInfoButton(
             title: "Readable text on filled cells",
-            text: "On: text with no color of its own turns light or dark so it can be read on "
-              + "the cell's fill, in dark mode and on conditional formatting colors, and blue "
-              + "text, such as the Input style's, is shown lighter or darker until it reads. Off: text "
-              + "keeps its own color, as other spreadsheet apps show it, so it can be hard to "
-              + "read on some fills. Only the screen changes; your files don't.")
+            text:
+              "On: text with no color of its own turns light or dark so it can be read on the cell's fill, in dark mode and on conditional formatting colors, and blue text, such as the Input style's, is shown lighter or darker until it reads. Off: text keeps its own color, as other spreadsheet apps show it, so it can be hard to read on some fills. Only the screen changes; your files don't."
+          )
           toggle($settings.readableTextOnFills)
         }
         SparkDialogDivider()
@@ -304,11 +337,50 @@ private struct GeneralSettingsTab: View {
         SparkDialogRow(label: "Suggest entries from the column") {
           SparkInfoButton(
             title: "Suggestions while typing",
-            text: "Typing the start of text already in the column offers the rest, such as West "
-              + "after We. Return or Tab takes it; keep typing to ignore it, or press Delete to "
-              + "remove it, and nothing more is offered in that cell. Only text from the filled "
-              + "cells above and below is offered, and only when one entry matches.")
+            text:
+              "Typing the start of text already in the column offers the rest, such as West after We. Return or Tab takes it; keep typing to ignore it, or press Delete to remove it, and nothing more is offered in that cell. Only text from the filled cells above and below is offered, and only when one entry matches."
+          )
           toggle($settings.typingSuggestions)
+        }
+      }
+
+      SparkDialogSection(title: "Numbers")
+      SparkDialogGroup {
+        SparkDialogRow(label: "Decimal and thousands marks") {
+          SparkInfoButton(
+            title: "Decimal and thousands marks",
+            text:
+              "Region: numbers show and are typed the way your Mac's region writes them, such as 1 234,56 in France. 1,234.56: the same on every Mac. Formulas and files always use 1,234.56, so a file opens the same anywhere."
+          )
+          SparkSegmentedPicker(
+            selection: $numberStyle,
+            options: [
+              (.region, "Region (\(RegionalNumbers.example(RegionalNumbers.regionMarks)))"),
+              (.standard, "1,234.56"),
+            ])
+        }
+        SparkDialogDivider()
+        SparkDialogRow(label: "Currency button") {
+          Picker("Currency", selection: $currencySymbol) {
+            Text(
+              "Region (\(RegionalNumbers.example(CurrencyChoice.regionDefault(RegionalNumbers.personalLocale))))"
+            )
+            .tag("")
+            Divider()
+            ForEach(CurrencyChoice.common, id: \.symbol) {
+              Text("\($0.symbol)  \($0.name)").tag($0.symbol)
+            }
+          }
+          .labelsHidden()
+          .fixedSize()
+        }
+        if !currencySymbol.isEmpty {
+          SparkDialogDivider()
+          SparkDialogRow(label: "Symbol goes") {
+            SparkSegmentedPicker(
+              selection: $currencyAfter,
+              options: [(false, "Before the number"), (true, "After the number")])
+          }
         }
       }
 
@@ -323,9 +395,9 @@ private struct GeneralSettingsTab: View {
         SparkDialogRow(label: "Bar length") {
           SparkInfoButton(
             title: "Bar length",
-            text: "Rows in use: the scroll bars cover the rows and columns with something in them "
-              + "and a little more, so a short sheet has a big thumb. Whole grid: they cover every "
-              + "row and column, as far as the sheet goes.")
+            text:
+              "Rows in use: the scroll bars cover the rows and columns with something in them and a little more, so a short sheet has a big thumb. Whole grid: they cover every row and column, as far as the sheet goes."
+          )
           SparkSegmentedPicker(
             selection: $settings.scrollBarLength,
             options: ScrollBarLength.allCases.map { ($0, $0.title) }, equalWidths: true)
@@ -358,26 +430,23 @@ private struct GeneralSettingsTab: View {
         SparkDialogRow(label: "Keep earlier versions") {
           SparkInfoButton(
             title: "Earlier versions",
-            text: "Each save keeps the version before it, and autosave keeps one every ten "
-              + "minutes. File › Browse Versions opens or restores them. Turn it off to save "
-              + "space with very large files.")
+            text:
+              "Each save keeps the version before it, and autosave keeps one every ten minutes. File › Browse Versions opens or restores them. Turn it off to save space with very large files."
+          )
           toggle($settings.keepVersions)
         }
         SparkDialogDivider()
         SparkDialogRow(label: "Warn about formulas it can't calculate") {
           SparkInfoButton(
             title: "Formulas Spark Grid can't calculate",
-            text: "When a file uses a function Spark Grid doesn't have, a note says which when it "
-              + "opens. Those cells keep the results saved in the file, and saving keeps their "
-              + "formulas for the app that made it.")
+            text:
+              "When a file uses a function Spark Grid doesn't have, a note says which when it opens. Those cells keep the results saved in the file, and saving keeps their formulas for the app that made it."
+          )
           toggle($settings.warnsAboutUncalculatedFormulas)
         }
       }
       Text(
-        "Only files that have been saved once are saved automatically. A new workbook waits for "
-          + "Save. Earlier versions show in File › Browse Versions; turn them off to save space "
-          + "with very large files. A file with functions Spark Grid doesn't have opens with a "
-          + "note saying which."
+        "Only files that have been saved once are saved automatically. A new workbook waits for Save. Earlier versions show in File › Browse Versions; turn them off to save space with very large files. A file with functions Spark Grid doesn't have opens with a note saying which."
       )
       .font(.system(size: 11))
       .foregroundStyle(SparkStyle.secondaryLabel)
@@ -393,11 +462,45 @@ private struct GeneralSettingsTab: View {
       .labelsHidden()
       .tint(SparkStyle.accent)
   }
+
 }
 
 // MARK: - Shortcuts
 
 /// A shortcut another action already has, waiting for the person to choose.
+/// When the General tab scrolls: flashes the scroll bar as it opens, and fades its bottom edge
+/// while rows are hidden below, since a trackpad Mac hides scroll bars until you scroll.
+private struct MoreBelowHint: ViewModifier {
+  let contentHeight: CGFloat
+  let visibleHeight: CGFloat
+  @State private var atBottom = false
+
+  func body(content: Content) -> some View {
+    if #available(macOS 15.0, *) {
+      content
+        .scrollIndicatorsFlash(onAppear: true)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+          geometry.contentOffset.y + geometry.containerSize.height
+            >= geometry.contentSize.height - 4
+        } action: { _, isAtBottom in
+          atBottom = isAtBottom
+        }
+        .overlay(alignment: .bottom) {
+          if contentHeight > visibleHeight, !atBottom {
+            LinearGradient(
+              colors: [SparkStyle.window.opacity(0), SparkStyle.window],
+              startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 36)
+            .allowsHitTesting(false)
+          }
+        }
+    } else {
+      content
+    }
+  }
+}
+
 private struct ShortcutConflict: Equatable {
   var action: HotkeyAction
   var shortcut: StoredShortcut
@@ -437,7 +540,7 @@ private struct ShortcutSettingsTab: View {
           ForEach(HotkeyAction.Group.allCases) { group in
             let actions = visible(in: group)
             if !actions.isEmpty {
-              SparkDialogSection(title: group.rawValue)
+              SparkDialogSection(title: "\(group.localizedName)")
               SparkDialogGroup {
                 ForEach(Array(actions.enumerated()), id: \.element) { index, action in
                   if index > 0 { SparkDialogDivider() }
@@ -453,8 +556,7 @@ private struct ShortcutSettingsTab: View {
         }
       }
       Text(
-        "Click a shortcut, then press the new keys. Esc cancels. Arrows, Return, Tab and Delete "
-          + "move and edit as usual and aren't listed."
+        "Click a shortcut, then press the new keys. Esc cancels. Arrows, Return, Tab and Delete move and edit as usual and aren't listed."
       )
       .font(.system(size: 11))
       .foregroundStyle(SparkStyle.secondaryLabel)
@@ -536,20 +638,23 @@ private struct ShortcutSettingsTab: View {
     return Button {
       if isRecording { stopRecording() } else { beginRecording(action) }
     } label: {
-      Text(isRecording ? "Type shortcut…" : settings.shortcut(for: action).displayString)
-        .font(.system(size: 12, weight: .medium, design: isRecording ? .default : .rounded))
-        .foregroundStyle(isRecording ? SparkStyle.accent : SparkStyle.label)
-        .frame(minWidth: 96)
-        .padding(.vertical, 4)
-        .padding(.horizontal, 8)
-        .background(
-          RoundedRectangle(cornerRadius: 6)
-            .fill(isRecording ? SparkStyle.accent.opacity(0.14) : SparkStyle.chrome)
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: 6)
-            .stroke(isRecording ? SparkStyle.accent : SparkStyle.separator, lineWidth: 1)
-        )
+      Text(
+        isRecording
+          ? String(localized: "Type shortcut…") : settings.shortcut(for: action).displayString
+      )
+      .font(.system(size: 12, weight: .medium, design: isRecording ? .default : .rounded))
+      .foregroundStyle(isRecording ? SparkStyle.accent : SparkStyle.label)
+      .frame(minWidth: 96)
+      .padding(.vertical, 4)
+      .padding(.horizontal, 8)
+      .background(
+        RoundedRectangle(cornerRadius: 6)
+          .fill(isRecording ? SparkStyle.accent.opacity(0.14) : SparkStyle.chrome)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 6)
+          .stroke(isRecording ? SparkStyle.accent : SparkStyle.separator, lineWidth: 1)
+      )
     }
     .buttonStyle(.plain)
     .help("Click, then press the new shortcut")
@@ -578,13 +683,16 @@ private struct ShortcutSettingsTab: View {
     else {
       notice = ShortcutNotice(
         action: action,
-        text: "Include ⌘, ⌥ or ⌃ (or use a function key) so the keys don't type into a cell.")
+        text: String(
+          localized: "Include ⌘, ⌥ or ⌃ (or use a function key) so the keys don't type into a cell."
+        ))
       return
     }
     stopRecording()
     if let reserved = AppSettings.reservedShortcuts[shortcut] {
       notice = ShortcutNotice(
-        action: action, text: "\(shortcut.displayString) is \(reserved) and can't be changed.")
+        action: action,
+        text: String(localized: "\(shortcut.displayString) is \(reserved) and can't be changed."))
       return
     }
     if let other = settings.action(using: shortcut, except: action) {
@@ -601,7 +709,7 @@ private struct ShortcutSettingsTab: View {
     settings.setShortcut(previous, for: pending.other)
     notice = ShortcutNotice(
       action: pending.action,
-      text: "\(pending.other.displayName) now uses \(previous.displayString).")
+      text: String(localized: "\(pending.other.displayName) now uses \(previous.displayString)."))
     conflict = nil
   }
 
@@ -622,9 +730,40 @@ private struct ShortcutSettingsTab: View {
 private struct SettingsWindowTitle: NSViewRepresentable {
   let title: String
 
-  func makeNSView(context: Context) -> NSView { NSView() }
+  func makeNSView(context: Context) -> NSView { KeepsWindowOnScreen() }
 
   func updateNSView(_ view: NSView, context: Context) {
     DispatchQueue.main.async { view.window?.title = title }
+  }
+}
+
+/// Moves the Settings window up when switching tabs makes it taller than the room below it.
+/// It grows downward from where it opened, and the General tab's last rows ended up below the
+/// bottom of the screen (a customer, Dec 11).
+private final class KeepsWindowOnScreen: NSView {
+  private var observer: NSObjectProtocol?
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
+    guard let window else { return }
+    observer = NotificationCenter.default.addObserver(
+      forName: NSWindow.didResizeNotification, object: window, queue: .main
+    ) { [weak window] _ in
+      MainActor.assumeIsolated {
+        guard let window, let area = (window.screen ?? NSScreen.main)?.visibleFrame else {
+          return
+        }
+        var frame = window.frame
+        guard frame.minY < area.minY else { return }
+        frame.origin.y = min(area.minY, area.maxY - frame.height)
+        window.setFrameOrigin(frame.origin)
+      }
+    }
+  }
+
+  deinit {
+    if let observer { NotificationCenter.default.removeObserver(observer) }
   }
 }

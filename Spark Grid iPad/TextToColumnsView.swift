@@ -28,7 +28,9 @@ struct TextToColumnsView: View {
   }
 
   private var preview: [[String]] { document.textToColumnsGrid(source, options: options, limit: 6) }
-  private var width: Int { document.textToColumnsGrid(source, options: options).map(\.count).max() ?? 1 }
+  private var width: Int {
+    document.textToColumnsGrid(source, options: options).map(\.count).max() ?? 1
+  }
 
   var body: some View {
     NavigationStack {
@@ -37,7 +39,9 @@ struct TextToColumnsView: View {
         if overwrites > 0 {
           Section {
             Label(
-              "\(overwrites) filled cell\(overwrites == 1 ? "" : "s") to the right will be replaced.",
+              overwrites == 1
+                ? String(localized: "1 filled cell to the right will be replaced.")
+                : String(localized: "\(overwrites) filled cells to the right will be replaced."),
               systemImage: "exclamationmark.triangle"
             )
             .foregroundStyle(.orange)
@@ -55,7 +59,13 @@ struct TextToColumnsView: View {
         } header: {
           Text("Split At")
         } footer: {
-          Text("Splits \(source.a1Label) into \(width) column\(width == 1 ? "" : "s"). Text in quotes stays together.")
+          Text(
+            width == 1
+              ? String(
+                localized: "Splits \(source.a1Label) into 1 column. Text in quotes stays together.")
+              : String(
+                localized:
+                  "Splits \(source.a1Label) into \(width) columns. Text in quotes stays together."))
         }
         Section("Preview") {
           ScrollView(.horizontal) {
@@ -67,7 +77,8 @@ struct TextToColumnsView: View {
                       .font(.system(.footnote, design: .monospaced))
                       .padding(.horizontal, 6)
                       .padding(.vertical, 3)
-                      .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+                      .background(
+                        Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
                   }
                 }
               }

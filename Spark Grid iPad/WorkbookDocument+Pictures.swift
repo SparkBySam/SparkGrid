@@ -23,7 +23,7 @@ extension WorkbookDocument {
         anchorRow: cell.row, anchorCol: cell.col, widthEMU: SheetImage.emu(fromPoints: width),
         heightEMU: SheetImage.emu(fromPoints: height), imageData: stored, contentType: type))
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Insert Picture")
+    undoManager?.setActionName(String(localized: "Insert Picture"))
   }
 
   /// Moves a picture so its top left is at `cell` plus an offset in points.
@@ -40,7 +40,7 @@ extension WorkbookDocument {
     copy.activeSheet.images[index].rowOffsetEMU = SheetImage.emu(fromPoints: max(0, offset.y))
     guard copy.activeSheet.images[index] != activeSheet.images[index] else { return }
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Move Picture")
+    undoManager?.setActionName(String(localized: "Move Picture"))
   }
 
   /// Makes a picture bigger or smaller by `factor`, keeping its shape.
@@ -53,7 +53,7 @@ extension WorkbookDocument {
     copy.activeSheet.images[index].heightEMU = max(
       SheetImage.emu(fromPoints: 24), Int(CGFloat(picture.heightEMU) * factor))
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Resize Picture")
+    undoManager?.setActionName(String(localized: "Resize Picture"))
   }
 
   func deletePicture(_ id: UUID, undoManager: UndoManager?) {
@@ -61,6 +61,6 @@ extension WorkbookDocument {
     var copy = workbook
     copy.activeSheet.images.removeAll { $0.id == id }
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Delete Picture")
+    undoManager?.setActionName(String(localized: "Delete Picture"))
   }
 }

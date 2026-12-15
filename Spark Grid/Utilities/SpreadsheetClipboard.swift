@@ -197,11 +197,15 @@ enum SpreadsheetClipboard {
   static func writeText(
     _ text: String,
     conditionalFormats: ConditionalFormatClipboardPayload? = nil,
-    cells: CellsPayload? = nil
+    cells: CellsPayload? = nil,
+    html: String? = nil
   ) {
     let board = NSPasteboard.general
     board.clearContents()
     board.setString(text, forType: .string)
+    // Mail, Notes, Pages and Keynote paste a table from this; Spark Grid's own paste reads the
+    // text and cells (P1).
+    if let html { board.setString(html, forType: .html) }
     writeConditionalFormats(conditionalFormats, to: board)
     writeCells(cells, to: board)
   }

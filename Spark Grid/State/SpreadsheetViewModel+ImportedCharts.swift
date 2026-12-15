@@ -219,7 +219,9 @@ extension SpreadsheetViewModel {
     guard parts.indices.contains(id), parts.count > 1 else { return }
     let target = toFront ? parts.count - 1 : 0
     guard target != id else { return }
-    updateFileExtras(actionName: toFront ? "Bring to Front" : "Send to Back") { extras in
+    updateFileExtras(
+      actionName: toFront ? String(localized: "Bring to Front") : String(localized: "Send to Back")
+    ) { extras in
       let part = extras.foreignCharts.remove(at: id)
       extras.foreignCharts.insert(part, at: target)
     }
@@ -286,11 +288,7 @@ extension SpreadsheetViewModel {
     case .percent:
       return .percent
     case .currency:
-      let code = format.formatCode ?? ""
-      for symbol in ["€", "£", "¥"] where code.contains(symbol) {
-        return .currency(symbol: symbol)
-      }
-      return .currency(symbol: "$")
+      return .currency(CurrencyChoice.detect(in: format.formatCode ?? "") ?? .dollar)
     default:
       return .plain
     }

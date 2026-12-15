@@ -20,7 +20,12 @@ typealias Cell = SparkGridCore.Cell
 
     static func runIfRequested() -> Bool {
       guard ProcessInfo.processInfo.environment["SPARK_GRID_BUG_BASH"] == "1" else { return false }
-      let results = runAll()
+      // SPARK_GRID_BUG_BASH_ONLY=name,name runs just those checks (by name prefix), for a quick look.
+      let only = (ProcessInfo.processInfo.environment["SPARK_GRID_BUG_BASH_ONLY"] ?? "")
+        .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+      let results =
+        only.isEmpty
+        ? runAll() : runPolish().filter { result in only.contains { result.name.hasPrefix($0) } }
       let failed = results.filter { !$0.passed }
       for result in results {
         let mark = result.passed ? "PASS" : "FAIL"
@@ -70,8 +75,10 @@ typealias Cell = SparkGridCore.Cell
       results.append(MainActor.assumeIsolated { rowGroupsFoldAndSave() })
       results.append(MainActor.assumeIsolated { sheetProtectionGuardsLockedCells() })
       results.append(MainActor.assumeIsolated { printAreaAndPageBreaks() })
+      results.append(MainActor.assumeIsolated { printKeepsOverflowingText() })
       results.append(MainActor.assumeIsolated { pdfExportKeepsPages() })
       results.append(MainActor.assumeIsolated { scrollWhileEditingKeepsColumnText() })
+      results.append(contentsOf: runPolish())
       results.append(MainActor.assumeIsolated { titleBarRenamesTheFile() })
       results.append(MainActor.assumeIsolated { typingSuggestsColumnEntries() })
       results.append(MainActor.assumeIsolated { darkEditorReadableOnLightFill() })
@@ -3987,6 +3994,39 @@ typealias Cell = SparkGridCore.Cell
     }
 
     @MainActor
+    /// A long title in A1 over a narrow table prints whole: the cells in use reach over the empty
+    /// columns it spills into. Text stopped by a filled cell adds nothing (Dec 9).
+    private static func printKeepsOverflowingText() -> Result {
+      let name = "print keeps overflowing text"
+      var sheet = Sheet(name: "Log")
+      sheet.setCell(
+        Cell(raw: "Order log (rows 1-3 print on every page, a long title)"),
+        at: CellAddress(row: 0, col: 0))
+      for row in 1..<6 {
+        sheet.setCell(Cell(raw: "P-\(row)"), at: CellAddress(row: row, col: 0))
+        sheet.setCell(Cell(raw: "\(row * 10)"), at: CellAddress(row: row, col: 1))
+      }
+      let vm = SpreadsheetViewModel(workbook: Workbook(sheets: [sheet]))
+      let options = SpreadsheetPrintOptions.default(for: vm)
+      guard options.scope == .populatedCells, let page = options.pages(for: vm).first else {
+        return Result(name: name, passed: false, detail: "no page")
+      }
+      guard page.range.normalized.maxCol >= 3 else {
+        return Result(
+          name: name, passed: false,
+          detail: "range ends at column \(page.range.normalized.maxCol); title cut")
+      }
+      var blocked = sheet
+      blocked.setCell(Cell(raw: "x"), at: CellAddress(row: 0, col: 1))
+      let narrow = SpreadsheetPrintOptions.coveringOverflow(
+        CellRange(start: .origin, end: CellAddress(row: 5, col: 1)), sheet: blocked,
+        engine: vm.formulaEngine)
+      guard narrow.normalized.maxCol == 1 else {
+        return Result(name: name, passed: false, detail: "blocked text widened the range")
+      }
+      return Result(name: name, passed: true, detail: "A1:\(page.range.normalized.maxCol)")
+    }
+
     private static func printAreaAndPageBreaks() -> Result {
       let name = "print area and page breaks"
       var sheet = Sheet(name: "Report")
@@ -5760,7 +5800,7 @@ typealias Cell = SparkGridCore.Cell
         detail: "interior lines drop out; the outside border and unmerge put them back")
     }
 
-    private struct GridSnapshot {
+    struct GridSnapshot {
       var image: NSBitmapImageRep
       var pointScale: CGFloat
       var chartAboveFrozenPane: Bool
@@ -5776,7 +5816,7 @@ typealias Cell = SparkGridCore.Cell
     }
 
     @MainActor
-    private static func snapshotGrid(
+    static func snapshotGrid(
       sheet: Sheet,
       prepare: ((SpreadsheetGridNSView) -> Void)? = nil
     ) -> GridSnapshot? {
@@ -6014,18 +6054,11 @@ typealias Cell = SparkGridCore.Cell
       let name = "selection sized insert"
 
       guard
-        SpreadsheetViewModel.structureInsertTitle(
-          count: 1, singular: "Column", plural: "Columns", placement: "Left")
-          == "Insert Column Left",
-        SpreadsheetViewModel.structureInsertTitle(
-          count: 3, singular: "Column", plural: "Columns", placement: "Right")
+        SpreadsheetViewModel.structureInsertTitle(count: 1, .columnsLeft) == "Insert Column Left",
+        SpreadsheetViewModel.structureInsertTitle(count: 3, .columnsRight)
           == "Insert 3 Columns Right",
-        SpreadsheetViewModel.structureInsertTitle(
-          count: 3, singular: "Row", plural: "Rows", placement: "Above")
-          == "Insert 3 Rows Above",
-        SpreadsheetViewModel.structureInsertTitle(
-          count: 4, singular: "Row", plural: "Rows", placement: "Below")
-          == "Insert 4 Rows Below"
+        SpreadsheetViewModel.structureInsertTitle(count: 3, .rowsAbove) == "Insert 3 Rows Above",
+        SpreadsheetViewModel.structureInsertTitle(count: 4, .rowsBelow) == "Insert 4 Rows Below"
       else {
         return Result(name: name, passed: false, detail: "menu title wording")
       }
@@ -6249,6 +6282,62 @@ typealias Cell = SparkGridCore.Cell
         guard vm.isColumnInSelection(1) else {
           return Result(
             name: name, passed: false, detail: "command-click emptied the column selection")
+        }
+        vm.selectColumn(2)
+        vm.shiftClickColumn(5)
+        guard vm.selectionAxis == .column, (2...5).allSatisfy(vm.isColumnInSelection),
+          !vm.isColumnInSelection(1), !vm.isColumnInSelection(6)
+        else {
+          return Result(name: name, passed: false, detail: "shift-click did not select C:F")
+        }
+        vm.shiftClickColumn(0)
+        guard (0...2).allSatisfy(vm.isColumnInSelection), !vm.isColumnInSelection(3) else {
+          return Result(
+            name: name, passed: false, detail: "second shift-click did not keep column C")
+        }
+        vm.selectColumn(1)
+        vm.commandClickColumn(4)
+        vm.shiftClickColumn(6)
+        guard vm.isColumnInSelection(1), (4...6).allSatisfy(vm.isColumnInSelection),
+          !vm.isColumnInSelection(3)
+        else {
+          return Result(
+            name: name, passed: false, detail: "shift-click after command-click lost a column")
+        }
+        vm.selectRow(3)
+        vm.shiftClickRow(1)
+        guard vm.selectionAxis == .row, (1...3).allSatisfy(vm.isRowInSelection),
+          !vm.isRowInSelection(0), !vm.isRowInSelection(4)
+        else {
+          return Result(name: name, passed: false, detail: "shift-click did not select rows 2-4")
+        }
+        // Shift-click a cell: the box between the two cells, either way round.
+        vm.select(CellAddress(row: 4, col: 3))
+        vm.shiftClickCell(CellAddress(row: 1, col: 1))
+        let box = vm.selectionRange.normalized
+        guard box.minRow == 1, box.maxRow == 4, box.minCol == 1, box.maxCol == 3,
+          vm.selectionAnchor == CellAddress(row: 4, col: 3)
+        else {
+          return Result(name: name, passed: false, detail: "shift-click cell box \(box)")
+        }
+        // Delete Cells… with two cells picked with ⌘: the cells below move up, formulas follow.
+        var cells = Sheet(name: "Cells")
+        for row in 0..<5 {
+          cells.setCell(Cell(raw: "\(row)"), at: CellAddress(row: row, col: 0))
+          cells.setCell(Cell(raw: "keep\(row)"), at: CellAddress(row: row, col: 1))
+        }
+        cells.setCell(Cell(raw: "=A5*10"), at: CellAddress(row: 0, col: 2))
+        let deleting = SpreadsheetViewModel(workbook: Workbook(sheets: [cells]))
+        deleting.select(CellAddress(row: 1, col: 0))
+        deleting.commandClickCell(CellAddress(row: 3, col: 0))
+        deleting.deleteSelectedCells(shiftUp: true)
+        let columnA = (0..<5).map { raw(deleting, $0, 0) }
+        guard columnA == ["0", "2", "4", "", ""], raw(deleting, 1, 1) == "keep1",
+          raw(deleting, 0, 2) == "=A3*10"
+        else {
+          return Result(
+            name: name, passed: false,
+            detail: "delete cells left \(columnA), C1 \(raw(deleting, 0, 2))")
         }
       }
 
@@ -7813,8 +7902,11 @@ typealias Cell = SparkGridCore.Cell
       plainCurrency.numberFormat = .currency
       let forced = CellFormatRenderer.displayText(
         for: .number(1234.5), format: plainCurrency, fallbackRaw: "1234.5")
-      if forced != "$1234.50" {
-        return Result(name: name, passed: false, detail: "toolbar currency \(forced)")
+      let negative = CellFormatRenderer.displayText(
+        for: .number(-75.25), format: plainCurrency, fallbackRaw: "-75.25")
+      if forced != "$1,234.50" || negative != "-$75.25" {
+        return Result(
+          name: name, passed: false, detail: "toolbar currency \(forced), \(negative)")
       }
 
       guard let noon = octoberEighth2026() else {
@@ -8418,7 +8510,7 @@ typealias Cell = SparkGridCore.Cell
       viewModel.setFormatCode("€#,##0.00")
       viewModel.setNumberFormat(.currency)
       if viewModel.selectedFormat.formatCode != nil
-        || viewModel.displayString(at: .origin) != "$1234.50"
+        || viewModel.displayString(at: .origin) != "$1,234.50"
       {
         return Result(
           name: name, passed: false,

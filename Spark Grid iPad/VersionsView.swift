@@ -21,8 +21,7 @@ struct VersionsView: View {
         if versions.isEmpty {
           Text(
             WorkbookVersions.isOn
-              ? "No earlier versions yet. Spark Grid keeps the workbook as it was opened, one "
-                + "every ten minutes while you work, and one when you close it."
+              ? "No earlier versions yet. Spark Grid keeps the workbook as it was opened, one every ten minutes while you work, and one when you close it."
               : "Keeping earlier versions is off. Turn it on in Settings."
           )
           .foregroundStyle(.secondary)
@@ -48,8 +47,8 @@ struct VersionsView: View {
             }
           } footer: {
             Text(
-              "Restore replaces the workbook with the version you pick; Undo puts it back. Open a "
-                + "Copy makes it a new workbook. Versions stay on this iPad, in Spark Grid only.")
+              "Restore replaces the workbook with the version you pick; Undo puts it back. Open a Copy makes it a new workbook. Versions stay on this iPad, in Spark Grid only."
+            )
           }
         }
         if let failure {
@@ -82,10 +81,10 @@ struct VersionsView: View {
       let type = UTType(filenameExtension: selection.url.pathExtension) ?? .spreadsheetML
       let earlier = try WorkbookDocument(file: wrapper, type: type)
       workbook.replaceRebuilding(with: earlier.workbook, undoManager: file.undoManager)
-      file.undoManager.setActionName("Restore Version")
+      file.undoManager.setActionName(String(localized: "Restore Version"))
       dismiss()
     } catch {
-      failure = "Couldn't read that version: \(error.localizedDescription)"
+      failure = String(localized: "Couldn't read that version: \(error.localizedDescription)")
     }
   }
 
@@ -99,7 +98,7 @@ struct VersionsView: View {
       dismiss()
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { onOpenCopy(copy) }
     } catch {
-      failure = "Couldn't copy that version: \(error.localizedDescription)"
+      failure = String(localized: "Couldn't copy that version: \(error.localizedDescription)")
     }
   }
 }

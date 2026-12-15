@@ -113,7 +113,7 @@ final class SpreadsheetDocumentStore {
   /// The window's name without "Edited".
   var titleName: String {
     if showsStartScreen && !startScreenReturnsToDocument { return "Spark Grid" }
-    return fileURL?.lastPathComponent ?? importedName ?? "Untitled"
+    return fileURL?.lastPathComponent ?? importedName ?? String(localized: "Untitled")
   }
 
   /// The file was renamed or moved from the title bar (`WorkbookTitleDocument`): later saves go
@@ -177,17 +177,24 @@ final class SpreadsheetDocumentStore {
     startScreenReturnsToDocument = false
   }
 
-  /// A template opens as a new Untitled workbook, its dates counted from today.
+  /// A template opens as a new workbook named after it ("Monthly Budget", as on iPad and in
+  /// other apps; it was "Untitled" until 1.10), its dates counted from today. Nothing is on disk
+  /// until Save, which suggests that name.
   func newDocument(from template: WorkbookTemplate) {
-    replaceWithNewDocument(SpreadsheetDocument(workbook: template.makeWorkbook()))
+    guard replaceWithNewDocument(SpreadsheetDocument(workbook: template.makeWorkbook())) else {
+      return
+    }
+    importedName = template.name
   }
 
   func newDocument() {
     replaceWithNewDocument(SpreadsheetDocument())
   }
 
-  private func replaceWithNewDocument(_ new: SpreadsheetDocument) {
-    guard confirmReplaceCurrentDocument() else { return }
+  /// False when the person kept the workbook that was there.
+  @discardableResult
+  private func replaceWithNewDocument(_ new: SpreadsheetDocument) -> Bool {
+    guard confirmReplaceCurrentDocument() else { return false }
     dismissStartScreen()
     document = new
     fileURL = nil
@@ -201,6 +208,7 @@ final class SpreadsheetDocumentStore {
       guard let self, self.fileURL == generation else { return }
       self.markClean()
     }
+    return true
   }
 
   /// Imports every sheet before returning. The first paint must not run while
@@ -265,7 +273,10 @@ final class SpreadsheetDocumentStore {
     let imported = Self.isImportedFile(url) || copyNamed != nil || loaded.openedTruncated
     openingNotice =
       loaded.openedTruncated
-      ? "Only the first \((loaded.workbook.activeSheet.maxPopulatedRow + 1).formatted()) rows of \u{201C}\(url.lastPathComponent)\u{201D} opened, the most a sheet holds. It opened as a new workbook, so saving leaves the file as it is."
+      ? String(
+        localized:
+          "Only the first \((loaded.workbook.activeSheet.maxPopulatedRow + 1).formatted()) rows of \u{201C}\(url.lastPathComponent)\u{201D} opened, the most a sheet holds. It opened as a new workbook, so saving leaves the file as it is."
+      )
       : nil
     fileURL = imported ? nil : url
     importedName = imported ? (copyNamed ?? url.deletingPathExtension().lastPathComponent) : nil
@@ -356,7 +367,8 @@ final class SpreadsheetDocumentStore {
     case .failure(let error):
       putBack(state)
       let alert = NSAlert()
-      alert.messageText = "Couldn\u{2019}t Open \u{201C}\(state.url.lastPathComponent)\u{201D}"
+      alert.messageText = String(
+        localized: "Couldn\u{2019}t Open \u{201C}\(state.url.lastPathComponent)\u{201D}")
       alert.informativeText = error.localizedDescription
       alert.alertStyle = .warning
       alert.runModal()
@@ -380,7 +392,10 @@ final class SpreadsheetDocumentStore {
       isFollowingMove = false
       importedName = name
       openingNotice =
-        "Only the first \(result.rowsRead.formatted()) rows of \u{201C}\(state.url.lastPathComponent)\u{201D} opened, the most a sheet holds. It opened as a new workbook, so saving leaves the file as it is."
+        String(
+          localized:
+            "Only the first \(result.rowsRead.formatted()) rows of \u{201C}\(state.url.lastPathComponent)\u{201D} opened, the most a sheet holds. It opened as a new workbook, so saving leaves the file as it is."
+        )
     } else {
       if fileURL != state.url {
         fileURL = state.url
@@ -570,14 +585,16 @@ final class SpreadsheetDocumentStore {
     panel.canCreateDirectories = true
     panel.allowsOtherFileTypes = false
     panel.isExtensionHidden = false
-    panel.title = "Save Spreadsheet"
+    panel.title = String(localized: "Save Spreadsheet")
     if #available(macOS 15.0, *) {
       // A Format menu with .xlsx, .ods and CSV, so the choice shows (1.7).
       panel.showsContentTypes = true
     }
     panel.message =
-      "Excel Workbook (.xlsx) and OpenDocument (.ods) keep all sheets. CSV and tab-separated text "
-      + "keep the active sheet. A web page (.html) shows every sheet as it looks, for reading."
+      String(
+        localized:
+          "Excel Workbook (.xlsx) and OpenDocument (.ods) keep all sheets. CSV and tab-separated text keep the active sheet. A web page (.html) shows every sheet as it looks, for reading."
+      )
     guard panel.runModal() == .OK, let url = panel.url else { return false }
 
     if Self.keepsOneSheet(url), hasMultipleSheets, !confirmActiveSheetOnlySave() {
@@ -660,13 +677,14 @@ final class SpreadsheetDocumentStore {
       }
     #endif
     let alert = NSAlert()
-    alert.messageText = "Do you want to save the changes you made?"
-    let documentName = fileURL?.lastPathComponent ?? "Untitled"
-    alert.informativeText = "Your changes to \"\(documentName)\" will be lost if you don't save."
+    alert.messageText = String(localized: "Do you want to save the changes you made?")
+    let documentName = fileURL?.lastPathComponent ?? String(localized: "Untitled")
+    alert.informativeText = String(
+      localized: "Your changes to \"\(documentName)\" will be lost if you don't save.")
     alert.alertStyle = .warning
-    alert.addButton(withTitle: "Save")
-    alert.addButton(withTitle: "Don't Save")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Save"))
+    alert.addButton(withTitle: String(localized: "Don't Save"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
 
     switch alert.runModal() {
     case .alertFirstButtonReturn:
@@ -759,7 +777,8 @@ final class SpreadsheetDocumentStore {
       if (try? fileManager.copyItem(at: saved, to: url)) != nil { return url }
     }
     if copy.csv {
-      try CSVCodec.exportCSV(from: copy.workbook.activeSheet)
+      let workbook = FormulaCacheWriter.prepare(copy.workbook, stamp: copy.formulaStamp)
+      try CSVCodec.exportCSV(from: workbook.activeSheet)
         .write(to: url, atomically: true, encoding: .utf8)
     } else {
       let workbook = FormulaCacheWriter.prepare(copy.workbook, stamp: copy.formulaStamp)
@@ -978,10 +997,12 @@ final class SpreadsheetDocumentStore {
       try HTMLExporter.export(workbook, title: title)
         .write(to: snapshot.destination, atomically: true, encoding: .utf8)
     } else if ["tsv", "tab", "txt"].contains(snapshot.destination.pathExtension.lowercased()) {
-      let text = CSVCodec.exportTSV(from: snapshot.workbook.activeSheet)
+      let workbook = FormulaCacheWriter.prepare(snapshot.workbook, stamp: snapshot.formulaStamp)
+      let text = CSVCodec.exportTSV(from: workbook.activeSheet)
       try text.write(to: snapshot.destination, atomically: true, encoding: .utf8)
     } else {
-      let csv = CSVCodec.exportCSV(from: snapshot.workbook.activeSheet)
+      let workbook = FormulaCacheWriter.prepare(snapshot.workbook, stamp: snapshot.formulaStamp)
+      let csv = CSVCodec.exportCSV(from: workbook.activeSheet)
       try csv.write(to: snapshot.destination, atomically: true, encoding: .utf8)
     }
   }
@@ -1092,18 +1113,21 @@ final class SpreadsheetDocumentStore {
   private func confirmActiveSheetOnlySave() -> Bool {
     let sheetName = document.workbook.activeSheet.name
     let alert = NSAlert()
-    alert.messageText = "Save Active Sheet Only?"
+    alert.messageText = String(localized: "Save Active Sheet Only?")
     alert.informativeText =
-      "CSV files contain one sheet. Only \"\(sheetName)\" will be saved; other sheets in this workbook won't be included."
+      String(
+        localized:
+          "CSV files contain one sheet. Only \"\(sheetName)\" will be saved; other sheets in this workbook won't be included."
+      )
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "Save")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Save"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     return alert.runModal() == .alertFirstButtonReturn
   }
 
   private func presentOpenError(_ error: Error) {
     let alert = NSAlert()
-    alert.messageText = "Couldn't Open Spreadsheet"
+    alert.messageText = String(localized: "Couldn't Open Spreadsheet")
     alert.informativeText = error.localizedDescription
     alert.alertStyle = .warning
     alert.runModal()
@@ -1111,7 +1135,7 @@ final class SpreadsheetDocumentStore {
 
   private func presentSaveError(_ error: Error) {
     let alert = NSAlert()
-    alert.messageText = "Couldn't Save Spreadsheet"
+    alert.messageText = String(localized: "Couldn't Save Spreadsheet")
     alert.informativeText = error.localizedDescription
     alert.alertStyle = .warning
     alert.runModal()
@@ -1130,7 +1154,7 @@ final class WorkbookLoadingWindow {
     self.onCancel = onCancel
     let tall = onCancel != nil
     let content = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: tall ? 112 : 64))
-    let label = NSTextField(labelWithString: "Opening \(filename)\u{2026}")
+    let label = NSTextField(labelWithString: String(localized: "Opening \(filename)\u{2026}"))
     label.lineBreakMode = .byTruncatingMiddle
     label.font = SparkBrandFonts.body(size: 13, weight: 500)
     label.textColor = SparkTheme.label
@@ -1172,7 +1196,7 @@ final class WorkbookLoadingWindow {
       backing: .buffered,
       defer: false
     )
-    panel.title = "Opening"
+    panel.title = String(localized: "Opening")
     panel.titlebarAppearsTransparent = true
     panel.backgroundColor = SparkTheme.chrome
     panel.contentView = content

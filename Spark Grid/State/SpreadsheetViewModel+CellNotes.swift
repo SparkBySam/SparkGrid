@@ -85,13 +85,13 @@ extension SpreadsheetViewModel {
       parts.append(comment.author.isEmpty ? comment.text : "\(comment.author): \(comment.text)")
     }
     if let link = followableLink(at: address) {
-      var line = "Command-click to open."
+      var line = String(localized: "Command-click to open.")
       if let tip = link.tooltip, !tip.isEmpty {
         line = tip + "\n" + line
       } else if let target = link.outsideTarget {
         line = (target.hasPrefix("mailto:") ? String(target.dropFirst(7)) : target) + "\n" + line
       } else if let location = link.place {
-        line = "Go to \(location)\n" + line
+        line = String(localized: "Go to \(location)\n") + line
       }
       parts.append(line)
     }

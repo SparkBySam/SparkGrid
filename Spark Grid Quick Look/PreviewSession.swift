@@ -96,7 +96,7 @@ final class PreviewSession {
     }
 
     if isCSV {
-      let csv = CSVCodec.exportCSV(from: workbook.activeSheet)
+      let csv = CSVCodec.exportCSV(from: FormulaCacheWriter.prepare(workbook).activeSheet)
       guard let data = csv.data(using: .utf8) else {
         throw CocoaError(.fileWriteInapplicableStringEncoding)
       }

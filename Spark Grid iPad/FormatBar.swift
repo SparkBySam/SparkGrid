@@ -50,16 +50,20 @@ struct FormatBar: View {
         // Number: currency, percent, decimals and the format list.
         // A code of its own shows as Custom, not as the kind it falls under.
         let custom = Self.name(of: format) == "Custom"
-        toggle("Currency", "dollarsign", on: !custom && format.numberFormat == .currency) {
+        toggle(
+          "Currency", RegionalNumbers.currencyIcon, on: !custom && format.numberFormat == .currency
+        ) {
           Self.setKind(&$0, format.numberFormat == .currency ? .general : .currency)
         }
         toggle("Percent", "percent", on: !custom && format.numberFormat == .percent) {
           Self.setKind(&$0, format.numberFormat == .percent ? .general : .percent)
         }
-        textButton("Fewer Decimals", ".0", arrow: "arrow.left") { format in
+        textButton("Fewer Decimals", NumberMarks.display.decimal + "0", arrow: "arrow.left") {
+          format in
           format.decimalPlaces = max(Self.decimals(of: format) - 1, 0)
         }
-        textButton("More Decimals", ".00", arrow: "arrow.right") { format in
+        textButton("More Decimals", NumberMarks.display.decimal + "00", arrow: "arrow.right") {
+          format in
           format.decimalPlaces = min(Self.decimals(of: format) + 1, 10)
           if format.numberFormat == .general { format.numberFormat = .number }
         }
@@ -115,7 +119,7 @@ struct FormatBar: View {
       Image(systemName: symbol)
         .frame(height: 20)
       if showLabels {
-        Text(Self.shortName(title)).font(.system(size: 9)).lineLimit(1)
+        Text(Self.shortName(title).localized).font(.system(size: 9)).lineLimit(1)
       }
     }
     .foregroundStyle(on ? SparkColors.amberOnLight : Color.primary)
@@ -138,7 +142,8 @@ struct FormatBar: View {
 
   private static func setKind(_ format: inout CellFormat, _ kind: CellFormat.NumberFormat) {
     format.numberFormat = kind
-    format.formatCode = nil
+    // Currency is the one chosen in Settings, or the region's: `1 234,50 €` in France.
+    format.formatCode = kind == .currency ? RegionalNumbers.currencyCode() : nil
     format.decimalPlaces = defaultDecimals(for: kind)
   }
 
@@ -153,7 +158,7 @@ struct FormatBar: View {
       // Excel's built-in styles, in its gallery's sections, as the Mac's Format › Cell Styles.
       Menu("Cell Styles", systemImage: "paintpalette") {
         ForEach(CellStyle.Group.allCases) { group in
-          Section(group.rawValue) {
+          Section(group.localizedName) {
             ForEach(group.styles) { style in
               Button(style.title) { apply(style.title) { style.apply(to: &$0) } }
             }
@@ -195,13 +200,16 @@ struct FormatBar: View {
   private var alignMenu: some View {
     Menu {
       Section("Horizontal") {
-        alignChoice("Left", "text.alignleft", format.horizontalAlign == .left) {
+        alignChoice(String(localized: "Left"), "text.alignleft", format.horizontalAlign == .left) {
           $0.horizontalAlign = .left
         }
-        alignChoice("Center", "text.aligncenter", format.horizontalAlign == .center) {
+        alignChoice(
+          String(localized: "Center"), "text.aligncenter", format.horizontalAlign == .center
+        ) {
           $0.horizontalAlign = .center
         }
-        alignChoice("Right", "text.alignright", format.horizontalAlign == .right) {
+        alignChoice(String(localized: "Right"), "text.alignright", format.horizontalAlign == .right)
+        {
           $0.horizontalAlign = .right
         }
         alignChoice("Automatic", "text.justify.leading", format.horizontalAlign == .general) {
@@ -209,13 +217,17 @@ struct FormatBar: View {
         }
       }
       Section("Vertical") {
-        alignChoice("Top", "arrow.up.to.line", format.verticalAlign == .top) {
+        alignChoice(String(localized: "Top"), "arrow.up.to.line", format.verticalAlign == .top) {
           $0.verticalAlign = .top
         }
-        alignChoice("Middle", "arrow.up.and.down", format.verticalAlign == .middle) {
+        alignChoice(
+          String(localized: "Middle"), "arrow.up.and.down", format.verticalAlign == .middle
+        ) {
           $0.verticalAlign = .middle
         }
-        alignChoice("Bottom", "arrow.down.to.line", format.verticalAlign == .bottom) {
+        alignChoice(
+          String(localized: "Bottom"), "arrow.down.to.line", format.verticalAlign == .bottom
+        ) {
           $0.verticalAlign = .bottom
         }
       }
@@ -243,7 +255,7 @@ struct FormatBar: View {
     Button {
       apply("Align") { mutate(&$0) }
     } label: {
-      Label(title, systemImage: chosen ? "checkmark" : symbol)
+      Label(title.localized, systemImage: chosen ? "checkmark" : symbol)
     }
   }
 
@@ -519,17 +531,20 @@ struct FormatBar: View {
 
   /// The fills and text colors offered, as on the Mac's toolbar.
   static let palette: [(String, CodableColor)] = [
-    ("Black", CodableColor(red: 0, green: 0, blue: 0, alpha: 1)),
-    ("Gray", CodableColor(red: 0.6, green: 0.6, blue: 0.6, alpha: 1)),
-    ("Red", CodableColor(red: 0.86, green: 0.2, blue: 0.18, alpha: 1)),
-    ("Orange", CodableColor(red: 0.95, green: 0.55, blue: 0.15, alpha: 1)),
-    ("Amber", CodableColor(red: 0xE0 / 255, green: 0xA2 / 255, blue: 0x4A / 255, alpha: 1)),
-    ("Yellow", CodableColor(red: 1, green: 0.92, blue: 0.5, alpha: 1)),
+    (String(localized: "Black"), CodableColor(red: 0, green: 0, blue: 0, alpha: 1)),
+    (String(localized: "Gray"), CodableColor(red: 0.6, green: 0.6, blue: 0.6, alpha: 1)),
+    (String(localized: "Red"), CodableColor(red: 0.86, green: 0.2, blue: 0.18, alpha: 1)),
+    (String(localized: "Orange"), CodableColor(red: 0.95, green: 0.55, blue: 0.15, alpha: 1)),
+    (
+      String(localized: "Amber"),
+      CodableColor(red: 0xE0 / 255, green: 0xA2 / 255, blue: 0x4A / 255, alpha: 1)
+    ),
+    (String(localized: "Yellow"), CodableColor(red: 1, green: 0.92, blue: 0.5, alpha: 1)),
     ("Green", CodableColor(red: 0.3, green: 0.68, blue: 0.31, alpha: 1)),
     ("Light Green", CodableColor(red: 0.85, green: 0.94, blue: 0.83, alpha: 1)),
     ("Blue", CodableColor(red: 0.2, green: 0.47, blue: 0.85, alpha: 1)),
     ("Light Blue", CodableColor(red: 0.85, green: 0.91, blue: 0.98, alpha: 1)),
-    ("Purple", CodableColor(red: 0.55, green: 0.35, blue: 0.75, alpha: 1)),
+    (String(localized: "Purple"), CodableColor(red: 0.55, green: 0.35, blue: 0.75, alpha: 1)),
   ]
 
   /// The menu's name for a format. A file stores its formats as codes ($#,##0.00), so a code
@@ -539,7 +554,10 @@ struct FormatBar: View {
     if let code = format.formatCode?.trimmingCharacters(in: .whitespaces), !code.isEmpty,
       code != CellFormat.builtinFormatCode(for: kind, decimalPlaces: format.decimalPlaces)
     {
-      return "Custom"
+      // `1 234,50 €` from the Currency button is Currency, not Custom.
+      let plainMoney =
+        kind == .currency && !code.contains(";") && CurrencyChoice.detect(in: code) != nil
+      return plainMoney ? "Currency" : "Custom"
     }
     return numberFormats.first { $0.1 == kind }?.0 ?? "General"
   }

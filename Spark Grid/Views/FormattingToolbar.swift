@@ -186,7 +186,7 @@ struct FormattingToolbar: View {
   private var numberGroup: some View {
     HStack(spacing: 2) {
       ToolbarIconButton(
-        systemName: "dollarsign",
+        systemName: RegionalNumbers.currencyIcon,
         title: "Currency",
         showLabel: showLabels,
         active: viewModel.selectedFormat.numberFormat == .currency
@@ -439,7 +439,9 @@ struct FormattingToolbar: View {
   /// Align, Vertical, Overflow and Rotate in one menu, with Merge beside it.
   private var layoutGroup: some View {
     HStack(spacing: 2) {
-      ToolbarMenuButton(title: "Layout", showLabel: showLabels, width: 32, style: .panel) {
+      ToolbarMenuButton(
+        title: String(localized: "Layout"), showLabel: showLabels, width: 32, style: .panel
+      ) {
         ToolbarLayoutPanel(viewModel: viewModel)
       } label: {
         Image(systemName: horizontalAlignIcon)
@@ -1149,10 +1151,10 @@ private struct FillToolbarPopoverContent: View {
 
   private static let presets: [(name: String, color: Color)] = [
     ("Blue", Color(nsColor: .systemBlue).opacity(0.22)),
-    ("Gray", Color(nsColor: .systemGray).opacity(0.22)),
+    (String(localized: "Gray"), Color(nsColor: .systemGray).opacity(0.22)),
     ("Green", Color(nsColor: .systemGreen).opacity(0.22)),
-    ("Amber", Color(nsColor: .systemOrange).opacity(0.22)),
-    ("Purple", Color(nsColor: .systemPurple).opacity(0.22)),
+    (String(localized: "Amber"), Color(nsColor: .systemOrange).opacity(0.22)),
+    (String(localized: "Purple"), Color(nsColor: .systemPurple).opacity(0.22)),
   ]
 
   var body: some View {
@@ -1346,7 +1348,7 @@ private struct BorderStylePreview: View {
 
 private struct ToolbarIconButton: View {
   let systemName: String
-  let title: String
+  let title: LocalizedStringKey
   var showLabel = false
   @Environment(\.toolbarCaptions) private var captions
   private var shows: Bool { showLabel && captions }
@@ -1375,7 +1377,7 @@ private struct ToolbarIconButton: View {
     }
     .buttonStyle(.plain)
     .help(title)
-    .accessibilityLabel(title)
+    .accessibilityLabel(Text(title))
   }
 }
 
@@ -1573,7 +1575,7 @@ private struct ToolbarLayoutPanel: View {
           }
         }
       }
-      section("Rotation") {
+      section(String(localized: "Rotation")) {
         LazyVGrid(
           columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6
         ) {
@@ -1590,7 +1592,7 @@ private struct ToolbarLayoutPanel: View {
     -> some View
   {
     VStack(alignment: .leading, spacing: 5) {
-      Text(title.uppercased())
+      Text(title.localized.uppercased())
         .font(.system(size: 10, weight: .semibold))
         .tracking(0.4)
         .foregroundStyle(SparkStyle.secondaryLabel)
@@ -1611,8 +1613,8 @@ private struct ToolbarLayoutPanel: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help(title)
-    .accessibilityLabel(title)
+    .help(title.localized)
+    .accessibilityLabel(title.localized)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
@@ -1620,7 +1622,7 @@ private struct ToolbarLayoutPanel: View {
     -> some View
   {
     Button(action: action) {
-      Text(title)
+      Text(title.localized)
         .font(.system(size: 12, weight: selected ? .semibold : .regular))
         .frame(maxWidth: .infinity)
         .frame(height: 26)
@@ -1650,7 +1652,7 @@ private struct ToolbarLayoutPanel: View {
         }
         .font(.system(size: 13, weight: .semibold))
         .frame(height: 30)
-        Text(title)
+        Text(title.localized)
           .font(.system(size: 10))
           .foregroundStyle(SparkStyle.secondaryLabel)
       }
@@ -1733,7 +1735,9 @@ private struct ToolbarDecimalPair: View {
         if left {
           Image(systemName: "chevron.left").font(.system(size: 7, weight: .bold))
         }
-        Text(".0").font(.system(size: 11, weight: .semibold, design: .monospaced))
+        // `,0` where the region writes decimals with a comma.
+        Text(NumberMarks.display.decimal + "0")
+          .font(.system(size: 11, weight: .semibold, design: .monospaced))
         if !left {
           Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
         }

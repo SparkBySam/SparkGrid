@@ -7,18 +7,22 @@ extension WorkbookDocument {
   // MARK: - Names
 
   var definedNames: [NamedRange] {
-    workbook.namedRanges.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    workbook.namedRanges.values.sorted {
+      $0.name.localizedStandardCompare($1.name) == .orderedAscending
+    }
   }
 
   /// Why a name can't be used, or nil when it can: letters, digits and _, starting with a letter,
   /// not a cell address.
   func nameProblem(_ name: String) -> String? {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let first = trimmed.first else { return "Type a name." }
+    guard let first = trimmed.first else { return String(localized: "Type a name.") }
     guard first.isLetter || first == "_",
       trimmed.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." })
-    else { return "Names use letters, numbers and _, and start with a letter." }
-    if A1Reference.parseAddress(trimmed) != nil { return "\(trimmed) is a cell address." }
+    else { return String(localized: "Names use letters, numbers and _, and start with a letter.") }
+    if A1Reference.parseAddress(trimmed) != nil {
+      return String(localized: "\(trimmed) is a cell address.")
+    }
     return nil
   }
 
@@ -29,14 +33,14 @@ extension WorkbookDocument {
     var copy = workbook
     copy.setNamedRange(NamedRange(name: trimmed, sheetName: activeSheet.name, range: range))
     replaceRebuilding(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Define Name")
+    undoManager?.setActionName(String(localized: "Define Name"))
   }
 
   func deleteName(_ name: String, undoManager: UndoManager?) {
     var copy = workbook
     copy.removeNamedRange(named: name)
     replaceRebuilding(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Delete Name")
+    undoManager?.setActionName(String(localized: "Delete Name"))
   }
 
   // MARK: - Links
@@ -85,7 +89,7 @@ extension WorkbookDocument {
     sheet.setCell(cell, at: anchor)
     copy.activeSheet = sheet
     replaceKeepingCells(with: copy, changed: [anchor], undoManager: undoManager)
-    undoManager?.setActionName("Insert Link")
+    undoManager?.setActionName(String(localized: "Insert Link"))
     return true
   }
 
@@ -113,6 +117,6 @@ extension WorkbookDocument {
     }
     copy.activeSheet = sheet
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Remove Link")
+    undoManager?.setActionName(String(localized: "Remove Link"))
   }
 }

@@ -50,8 +50,8 @@ enum FormulaHelpContext {
     {
       lastData = lastRow - 1
       lines.append(
-        "Headers are in row \(headerRow + 1); data rows are \(headerRow + 2) to \(lastData + 1); "
-          + "row \(lastRow + 1) is a total row.")
+        "Headers are in row \(headerRow + 1); data rows are \(headerRow + 2) to \(lastData + 1); row \(lastRow + 1) is a total row."
+      )
     } else {
       lines.append(
         "Headers are in row \(headerRow + 1); data rows are \(headerRow + 2) to \(lastData + 1).")

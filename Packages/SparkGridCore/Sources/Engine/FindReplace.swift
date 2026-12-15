@@ -48,14 +48,24 @@ public enum FindReplace {
 
   /// What to type into a found cell, or nil to leave it: a formula changes only when the query is
   /// in its own text (not just in its result); other cells change what they show.
+  ///
+  /// `plainAmount` says the cell shows its number as an amount (`CellFormat.showsPlainAmount`).
+  /// Such a number is changed where it is stored when the query is in it, so 3.14159 shown as
+  /// 3.14 becomes 4.14159, not 4.14, for 3 → 4, as other apps replace (round two, R1).
   public static func newEntry(
-    raw: String, display: String, query: String, replacement: String, options: FindOptions
+    raw: String, display: String, query: String, replacement: String, options: FindOptions,
+    plainAmount: Bool = false
   ) -> String? {
     guard matches(display, query: query, options: options) else { return nil }
     if FormulaSyntax.isFormula(raw) {
       return replacing(in: raw, query: query, replacement: replacement, options: options)
     }
     if options.entireCell, !options.regularExpression { return replacement }
+    if plainAmount, raw != display, Double(raw) != nil,
+      let stored = replacing(in: raw, query: query, replacement: replacement, options: options)
+    {
+      return stored
+    }
     return replacing(in: display, query: query, replacement: replacement, options: options)
   }
 

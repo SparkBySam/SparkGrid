@@ -54,6 +54,10 @@ public nonisolated struct SheetFileExtras: Codable, Equatable, Sendable {
   public var filteredRows: Set<Int> = []
   /// Small charts drawn in cells.
   public var sparklines: [SparklineGroup] = []
+  /// The sheet is shown without gridlines (View > Gridlines off, or a file saved with
+  /// `showGridLines="0"`). Invoices and dashboards often hide them; the setting was dropped on
+  /// open and save (1.10 bug hunt round two, Dec 8). Printing has its own gridline choice.
+  public var hidesGridlines = false
 
   public init() {}
 
@@ -64,7 +68,7 @@ public nonisolated struct SheetFileExtras: Codable, Equatable, Sendable {
     case collapsedRows, collapsedColumns, sheetPropertiesXML, protectionXML, pageLayoutXML
     case printArea, rowBreaks, columnBreaks, builtInNames
     case dataValidations, hyperlinks, comments, tables, foreignCharts, pivotTables, sparkPivots
-    case spills, blockedSpills, editableRanges, rangeLocks, sparklines
+    case spills, blockedSpills, editableRanges, rangeLocks, sparklines, hidesGridlines
   }
 
   public init(from decoder: Decoder) throws {
@@ -106,6 +110,7 @@ public nonisolated struct SheetFileExtras: Codable, Equatable, Sendable {
       try c.decodeIfPresent([EditableRange].self, forKey: .editableRanges) ?? []
     rangeLocks = try c.decodeIfPresent([RangeLock].self, forKey: .rangeLocks) ?? []
     sparklines = try c.decodeIfPresent([SparklineGroup].self, forKey: .sparklines) ?? []
+    hidesGridlines = try c.decodeIfPresent(Bool.self, forKey: .hidesGridlines) ?? false
   }
 }
 

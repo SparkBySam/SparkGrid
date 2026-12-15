@@ -17,10 +17,10 @@ extension SpreadsheetViewModel {
 
   private func tellNoBlankCells(_ message: String) {
     let alert = NSAlert()
-    alert.messageText = "No blank cells selected"
+    alert.messageText = String(localized: "No blank cells selected")
     alert.informativeText = message
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: String(localized: "OK"))
     if let window = NSApp.keyWindow {
       alert.beginSheetModal(for: window)
     } else {

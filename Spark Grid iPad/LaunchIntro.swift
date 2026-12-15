@@ -46,24 +46,29 @@ enum iPadLaunchIntro {
   /// What the welcome shows: only what the iPad version does.
   static let welcomeItems: [Item] = [
     Item(
-      symbol: "doc.on.doc", title: "Opens what you have",
-      detail: ".xlsx, .csv, Numbers and .ods files open as they are, and the same files open on "
-        + "your Mac."),
+      symbol: "doc.on.doc", title: String(localized: "Opens what you have"),
+      detail: String(
+        localized:
+          ".xlsx, .csv, Numbers and .ods files open as they are, and the same files open on your Mac."
+      )),
     Item(
-      symbol: "function", title: "\(FormulaFunctions.all.count) functions",
-      detail: "Formulas work as you expect, with suggestions as you type."),
+      symbol: "function", title: String(localized: "\(FormulaFunctions.all.count) functions"),
+      detail: String(localized: "Formulas work as you expect, with suggestions as you type.")),
     Item(
-      symbol: "hand.tap", title: "Made for touch",
-      detail: "Tap to select, drag the dot to fill, long-press for Cut, Copy, Paste and more."),
+      symbol: "hand.tap", title: String(localized: "Made for touch"),
+      detail: String(
+        localized: "Tap to select, drag the dot to fill, long-press for Cut, Copy, Paste and more.")
+    ),
     Item(
-      symbol: "chart.bar", title: "Charts, tables and pictures",
-      detail: "Select data and choose Insert › Chart, Table or Picture."),
+      symbol: "chart.bar", title: String(localized: "Charts, tables and pictures"),
+      detail: String(localized: "Select data and choose Insert › Chart, Table or Picture.")),
     Item(
-      symbol: "lock", title: "Private by design",
-      detail: "No account, no ads, no tracking. Your files stay on your iPad."),
+      symbol: "lock", title: String(localized: "Private by design"),
+      detail: String(localized: "No account, no ads, no tracking. Your files stay on your iPad.")),
     Item(
-      symbol: "questionmark.circle", title: "Help when you need it",
-      detail: "The ? on the start screen explains every part, and works offline."),
+      symbol: "questionmark.circle", title: String(localized: "Help when you need it"),
+      detail: String(localized: "The ? on the start screen explains every part, and works offline.")
+    ),
   ]
 }
 

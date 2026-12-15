@@ -95,7 +95,7 @@ struct StartScreenView: View {
         SparkSegmentedPicker(
           selection: $category,
           options: [(WorkbookTemplate.Category?.none, "All")]
-            + WorkbookTemplate.Category.allCases.map { (Optional($0), $0.rawValue) }
+            + WorkbookTemplate.Category.allCases.map { (Optional($0), $0.localizedName) }
         )
         .fixedSize()
         .accessibilityLabel("Template category")
@@ -362,7 +362,7 @@ struct RecentFile: Identifiable, Hashable {
     if Calendar.current.isDateInToday(modified) {
       return "Today, " + modified.formatted(date: .omitted, time: .shortened)
     }
-    if Calendar.current.isDateInYesterday(modified) { return "Yesterday" }
+    if Calendar.current.isDateInYesterday(modified) { return String(localized: "Yesterday") }
     return modified.formatted(.dateTime.month(.abbreviated).day().year())
   }
 
@@ -391,6 +391,6 @@ struct RecentFile: Identifiable, Hashable {
     if parts.starts(with: ["Library", "Mobile Documents", "com~apple~CloudDocs"]) {
       parts = ["iCloud Drive"] + parts.dropFirst(3)
     }
-    return parts.isEmpty ? "Home" : parts.joined(separator: " \u{203A} ")
+    return parts.isEmpty ? String(localized: "Home") : parts.joined(separator: " \u{203A} ")
   }
 }
