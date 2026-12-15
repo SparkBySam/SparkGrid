@@ -52,10 +52,16 @@ enum WorkbookThumbnail {
     return image
   }
 
+  /// Raised when pictures are drawn differently, so ones drawn before are drawn again. 2: typed
+  /// numbers show as the grid shows them (1.10 round two).
+  private static let drawingVersion = 2
+
   private static func diskURL(for key: String) -> URL {
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
     var hash: UInt64 = 1_469_598_103_934_665_603
-    for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+    for byte in "\(drawingVersion)|\(key)".utf8 {
+      hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+    }
     return caches.appendingPathComponent("Thumbnails", isDirectory: true)
       .appendingPathComponent(String(hash, radix: 16) + ".png")
   }
@@ -188,18 +194,18 @@ struct ThumbnailView: View {
       }
       .clipped()
       .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    .overlay(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .stroke(Color.primary.opacity(0.12))
-    )
-    .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
-    .task(id: source) {
-      switch source {
-      case .file(let url, let modified):
-        image = await WorkbookThumbnail.image(for: url, modified: modified)
-      case .template(let template):
-        image = await WorkbookThumbnail.image(for: template)
+      .overlay(
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .stroke(Color.primary.opacity(0.12))
+      )
+      .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+      .task(id: source) {
+        switch source {
+        case .file(let url, let modified):
+          image = await WorkbookThumbnail.image(for: url, modified: modified)
+        case .template(let template):
+          image = await WorkbookThumbnail.image(for: template)
+        }
       }
-    }
   }
 }

@@ -12,10 +12,10 @@ extension SpreadsheetViewModel {
 
   static let tableStyles: [TableStyleChoice] = [
     TableStyleChoice(name: "TableStyleMedium2", title: "Blue"),
-    TableStyleChoice(name: "TableStyleMedium3", title: "Orange"),
+    TableStyleChoice(name: "TableStyleMedium3", title: String(localized: "Orange")),
     TableStyleChoice(name: "TableStyleMedium7", title: "Green"),
-    TableStyleChoice(name: "TableStyleMedium5", title: "Gold"),
-    TableStyleChoice(name: "TableStyleMedium1", title: "Gray"),
+    TableStyleChoice(name: "TableStyleMedium5", title: String(localized: "Gold")),
+    TableStyleChoice(name: "TableStyleMedium1", title: String(localized: "Gray")),
     TableStyleChoice(name: "TableStyleLight9", title: "Light Blue"),
     TableStyleChoice(name: "TableStyleDark1", title: "Dark"),
   ]
@@ -76,7 +76,7 @@ extension SpreadsheetViewModel {
     undoManager?.beginUndoGrouping()
     defer {
       undoManager?.endUndoGrouping()
-      undoManager?.setActionName("Create Table")
+      undoManager?.setActionName(String(localized: "Create Table"))
     }
     // Every header needs a name, and other apps reject a table whose names repeat.
     var names: [String] = []
@@ -124,7 +124,7 @@ extension SpreadsheetViewModel {
     undoManager?.beginUndoGrouping()
     defer {
       undoManager?.endUndoGrouping()
-      undoManager?.setActionName("Remove Table")
+      undoManager?.setActionName(String(localized: "Remove Table"))
     }
     let n = table.range.normalized
     for header in table.filledHeaders ?? [] {

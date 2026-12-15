@@ -61,28 +61,31 @@ extension SpreadsheetViewModel {
   var versionPreviewSummary: String? {
     guard let preview = versionPreview else { return nil }
     let changes = preview.changes(onSheetNamed: activeSheet.name)
-    var text = "Version of \(preview.title): "
+    var text = String(localized: "Version of \(preview.title): ")
     switch changes?.status {
     case .removed?:
-      text += "this sheet has since been deleted"
+      text += String(localized: "this sheet has since been deleted")
     case .renamed?:
-      text += "this sheet is now \u{201C}\(changes?.name ?? "")\u{201D}, "
+      text += String(localized: "this sheet is now \u{201C}\(changes?.name ?? "")\u{201D}, ")
       text += cellsText(changes?.changedCellCount ?? 0)
     default:
       text += cellsText(changes?.changedCellCount ?? 0)
     }
     let added = preview.sheetsAddedSince
     if !added.isEmpty {
-      text += added.count == 1 ? "; 1 sheet added since" : "; \(added.count) sheets added since"
+      text +=
+        added.count == 1
+        ? String(localized: "; 1 sheet added since")
+        : String(localized: "; \(added.count) sheets added since")
     }
     return text
   }
 
   private func cellsText(_ count: Int) -> String {
     switch count {
-    case 0: return "no cells differ from now"
-    case 1: return "1 cell differs from now"
-    default: return "\(count) cells differ from now"
+    case 0: return String(localized: "no cells differ from now")
+    case 1: return String(localized: "1 cell differs from now")
+    default: return String(localized: "\(count) cells differ from now")
     }
   }
 
@@ -94,9 +97,9 @@ extension SpreadsheetViewModel {
       })
     else { return nil }
     switch change.kind {
-    case .formatted: return "\(change.address.a1): formatting changed since"
-    case .removed: return "\(change.address.a1) now: empty"
-    case .added, .edited: return "\(change.address.a1) now: \(change.after)"
+    case .formatted: return String(localized: "\(change.address.a1): formatting changed since")
+    case .removed: return String(localized: "\(change.address.a1) now: empty")
+    case .added, .edited: return String(localized: "\(change.address.a1) now: \(change.after)")
     }
   }
 

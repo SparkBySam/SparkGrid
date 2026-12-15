@@ -14,13 +14,15 @@ extension WorkbookDocument {
   func chartColumns(in range: CellRange) -> [ChartPreviewSeries.ColumnOption] {
     ChartPreviewSeries.columnOptions(
       in: range, labelFor: { self.displayText(at: $0) },
-      numberFor: { self.value(at: $0).asChartNumber })
+      numberFor: { self.value(at: $0).asChartNumber },
+      isDate: { self.activeSheet.cell(at: $0).format?.showsDate == true })
   }
 
   func chartSuggestion(in range: CellRange) -> ChartPreviewSeries.Suggestion {
     ChartPreviewSeries.suggest(
       in: range, labelFor: { self.displayText(at: $0) },
-      numberFor: { self.value(at: $0).asChartNumber })
+      numberFor: { self.value(at: $0).asChartNumber },
+      isDate: { self.activeSheet.cell(at: $0).format?.showsDate == true })
   }
 
   /// A new chart over `range`, placed under its data. One Undo step.
@@ -31,12 +33,12 @@ extension WorkbookDocument {
     else { return false }
     var next = chart
     if next.title.trimmingCharacters(in: .whitespaces).isEmpty {
-      next.title = "\(next.kind.title) Chart"
+      next.title = String(localized: "\(next.kind.title) Chart")
     }
     var copy = workbook
     copy.activeSheet.charts.append(next.positionedUnderData())
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Insert Chart")
+    undoManager?.setActionName(String(localized: "Insert Chart"))
     return true
   }
 
@@ -48,7 +50,7 @@ extension WorkbookDocument {
     var copy = workbook
     copy.activeSheet.charts[index] = chart
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Edit Chart")
+    undoManager?.setActionName(String(localized: "Edit Chart"))
   }
 
   func removeChart(id: UUID, undoManager: UndoManager?) {
@@ -57,6 +59,6 @@ extension WorkbookDocument {
     copy.activeSheet.charts.removeAll { $0.id == id }
     guard copy.activeSheet.charts.count != activeSheet.charts.count else { return }
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Delete Chart")
+    undoManager?.setActionName(String(localized: "Delete Chart"))
   }
 }

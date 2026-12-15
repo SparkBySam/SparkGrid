@@ -74,11 +74,7 @@ extension SpreadsheetViewModel {
     for row in (n.minRow + 1)...min(n.maxRow, n.minRow + 200) {
       let cell = sheet.cell(at: CellAddress(row: row, col: col))
       guard !cell.raw.isEmpty else { continue }
-      let format = cell.format ?? CellFormat()
-      let isDate =
-        format.numberFormat == .date
-        || format.formatCode.map { ExcelFormatCode.numberFormatKind(for: $0) == .date } == true
-      if isDate { dates += 1 } else { others += 1 }
+      if cell.format?.showsDate == true { dates += 1 } else { others += 1 }
     }
     return dates > 0 && dates >= others
   }
@@ -88,8 +84,10 @@ extension SpreadsheetViewModel {
   }
 
   /// Makes a pivot table of the selection on a new sheet and returns it, ready for its fields.
+  /// With `deferringUndo`, the step is recorded only by `keepNewPivot`; `discardNewPivot` takes it
+  /// away again, so Cancel in the fields dialog leaves no empty "Pivot N" sheet (1.10 bug hunt).
   @discardableResult
-  func createPivot() -> SheetPivot? {
+  func createPivot(deferringUndo: Bool = false) -> SheetPivot? {
     commitEditIfNeeded()
     guard let source = newPivotSourceRange else { return nil }
     let sourceSheet = activeSheet.name
@@ -101,28 +99,61 @@ extension SpreadsheetViewModel {
     let beforeSelection = selectionAnchor
     // Adding a sheet records no undo of its own; the whole step is undone at once below.
     undoManager?.disableUndoRegistration()
-    addSheet()
-    let renamed = applyCommand(
-      "sheet.rename", ["sheet": activeSheet.name, "name": name], incremental: false)
     let pivot = SheetPivot(
       name: "PivotTable\(number)", sourceSheet: sourceSheet, sourceRange: source,
       anchor: CellAddress(row: 2, col: 0), definition: PivotDefinition())
-    if renamed {
-      updateFileExtras(actionName: "PivotTable") { extras in
-        extras.sparkPivots.append(pivot)
+    var renamed = false
+    let make = {
+      self.addSheet()
+      renamed = self.applyCommand(
+        "sheet.rename", ["sheet": self.activeSheet.name, "name": name], incremental: false)
+      if renamed {
+        self.updateFileExtras(actionName: "PivotTable") { extras in
+          extras.sparkPivots.append(pivot)
+        }
+        self.setCellValue(
+          "Choose fields with Data ▸ Edit PivotTable.", at: CellAddress(row: 0, col: 0))
       }
-      setCellValue("Choose fields with Data ▸ Edit PivotTable.", at: CellAddress(row: 0, col: 0))
     }
+    // A pivot that may yet be cancelled counts as an edit only when kept, so Cancel leaves
+    // the window as it was, not marked Edited (Dec 14).
+    if deferringUndo { withoutCountingEdit(make) } else { make() }
     undoManager?.enableUndoRegistration()
     guard renamed else {
       workbook = before
       return nil
     }
-    registerWorkbookUndo(
-      before: before, beforeSelection: beforeSelection, after: workbook,
-      afterSelection: pivot.anchor, actionName: "PivotTable")
+    if deferringUndo {
+      pendingNewPivot = PendingNewPivot(
+        id: pivot.id, before: before, beforeSelection: beforeSelection)
+    } else {
+      registerWorkbookUndo(
+        before: before, beforeSelection: beforeSelection, after: workbook,
+        afterSelection: pivot.anchor, actionName: "PivotTable")
+    }
     select(pivot.anchor)
     return pivot
+  }
+
+  /// Records the undo step of a pivot made with `createPivot(deferringUndo: true)`.
+  func keepNewPivot(_ pivotID: UUID) {
+    guard let pending = pendingNewPivot, pending.id == pivotID else { return }
+    pendingNewPivot = nil
+    recordEdit()
+    let anchor = activeSheet.fileExtras.sparkPivots.first { $0.id == pivotID }?.anchor ?? .origin
+    registerWorkbookUndo(
+      before: pending.before, beforeSelection: pending.beforeSelection, after: workbook,
+      afterSelection: anchor, actionName: "PivotTable")
+  }
+
+  /// Takes away a pivot made with `createPivot(deferringUndo: true)` and its sheet.
+  func discardNewPivot(_ pivotID: UUID) {
+    guard let pending = pendingNewPivot, pending.id == pivotID else { return }
+    pendingNewPivot = nil
+    commitEditIfNeeded()
+    withoutCountingEdit { workbook = pending.before }
+    select(pending.beforeSelection)
+    notifyGridRefresh()
   }
 
   /// One undo step that puts the whole workbook back, and redo that puts it forward again.
@@ -139,7 +170,7 @@ extension SpreadsheetViewModel {
         before: after, beforeSelection: afterSelection, after: before,
         afterSelection: beforeSelection, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   /// Calculates `pivot` with `definition` and draws it, replacing what it drew before. One undo
@@ -202,7 +233,7 @@ extension SpreadsheetViewModel {
       syncLinkedFilePivot(updated, extras: &extras)
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("PivotTable")
+    undoManager?.setActionName(String(localized: "PivotTable"))
     syncEditTextFromSelection()
   }
 
@@ -251,7 +282,7 @@ extension SpreadsheetViewModel {
     var skipped: [String] = []
     let linked = Set(activeSheet.fileExtras.sparkPivots.compactMap(\.linkedFilePivot))
     for part in activeSheet.fileExtras.pivotTables {
-      let name = ExcelPivotReader.name(of: part.xml) ?? "A pivot table"
+      let name = ExcelPivotReader.name(of: part.xml) ?? String(localized: "A pivot table")
       if linked.contains(name) { continue }
       guard let cache = workbook.pivotCaches.first(where: { $0.cacheID == part.cacheID }) else {
         skipped.append("\(name): \(ExcelPivotReader.Unsupported.noSource.reason)")
@@ -283,8 +314,10 @@ extension SpreadsheetViewModel {
     }
     if !skipped.isEmpty {
       pivotNotice =
-        "Spark Grid left \(skipped.count == 1 ? "this pivot table" : "these pivot tables") as the file drew "
-        + "\(skipped.count == 1 ? "it" : "them"), because "
+        String(
+          localized:
+            "Spark Grid left \(skipped.count == 1 ? String(localized: "this pivot table") : String(localized: "these pivot tables")) as the file drew \(skipped.count == 1 ? String(localized: "it") : String(localized: "them")), because "
+        )
         + skipped.joined(separator: "; ") + "."
     }
   }

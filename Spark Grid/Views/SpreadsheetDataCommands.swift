@@ -178,14 +178,17 @@ struct SpreadsheetDataCommands: Commands {
   private static func promptDefineNamedRange(viewModel: SpreadsheetViewModel?) {
     guard let viewModel else { return }
     let alert = NSAlert()
-    alert.messageText = "Define Named Range"
+    alert.messageText = String(localized: "Define Named Range")
     alert.informativeText =
-      "Name the current selection (\(viewModel.selectionRange.start.a1):\(viewModel.selectionRange.end.a1))."
+      String(
+        localized:
+          "Name the current selection (\(viewModel.selectionRange.start.a1):\(viewModel.selectionRange.end.a1))."
+      )
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "Define")
-    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: String(localized: "Define"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-    field.placeholderString = "Sales"
+    field.placeholderString = String(localized: "Sales")
     alert.accessoryView = field
     alert.window.initialFirstResponder = field
     let response = alert.runModal()

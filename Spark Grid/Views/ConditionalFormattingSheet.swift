@@ -66,20 +66,30 @@ struct ConditionalFormattingSheet: View {
     var explanation: String {
       switch self {
       case .highlightCells:
-        return "Colors cells whose value passes a test: greater than, between, equal to, text that "
-          + "contains something, dates, duplicates and so on."
+        return String(
+          localized:
+            "Colors cells whose value passes a test: greater than, between, equal to, text that contains something, dates, duplicates and so on."
+        )
       case .formula:
-        return "Colors cells where a formula is TRUE. Write it for the top-left cell, such as "
-          + "=$C2>1000 to color whole rows; it moves along the range as other formulas do."
+        return String(
+          localized:
+            "Colors cells where a formula is TRUE. Write it for the top-left cell, such as =$C2>1000 to color whole rows; it moves along the range as other formulas do."
+        )
       case .colorScale:
-        return "Shades every cell from one color to another by its value, lowest to highest, to "
-          + "show highs and lows at a glance."
+        return String(
+          localized:
+            "Shades every cell from one color to another by its value, lowest to highest, to show highs and lows at a glance."
+        )
       case .dataBars:
-        return "Draws a bar in each cell, as long as its value is large, like a bar chart in "
-          + "the cells."
+        return String(
+          localized:
+            "Draws a bar in each cell, as long as its value is large, like a bar chart in the cells."
+        )
       case .iconSets:
-        return "Puts an arrow, light or other symbol in each cell for the top, middle and "
-          + "bottom of the values."
+        return String(
+          localized:
+            "Puts an arrow, light or other symbol in each cell for the top, middle and bottom of the values."
+        )
       }
     }
   }
@@ -121,13 +131,28 @@ struct ConditionalFormattingSheet: View {
   }
 
   private static let fillPresets: [(String, Color)] = [
-    ("Red", Color(nsColor: NSColor(calibratedRed: 0.96, green: 0.78, blue: 0.78, alpha: 1))),
-    ("Yellow", Color(nsColor: NSColor(calibratedRed: 1.0, green: 0.95, blue: 0.7, alpha: 1))),
+    (
+      String(localized: "Red"),
+      Color(nsColor: NSColor(calibratedRed: 0.96, green: 0.78, blue: 0.78, alpha: 1))
+    ),
+    (
+      String(localized: "Yellow"),
+      Color(nsColor: NSColor(calibratedRed: 1.0, green: 0.95, blue: 0.7, alpha: 1))
+    ),
     ("Green", Color(nsColor: NSColor(calibratedRed: 0.78, green: 0.94, blue: 0.78, alpha: 1))),
     ("Blue", Color(nsColor: NSColor(calibratedRed: 0.78, green: 0.88, blue: 0.98, alpha: 1))),
-    ("Orange", Color(nsColor: NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.72, alpha: 1))),
-    ("Purple", Color(nsColor: NSColor(calibratedRed: 0.9, green: 0.82, blue: 0.96, alpha: 1))),
-    ("Gray", Color(nsColor: NSColor(calibratedRed: 0.88, green: 0.88, blue: 0.9, alpha: 1))),
+    (
+      String(localized: "Orange"),
+      Color(nsColor: NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.72, alpha: 1))
+    ),
+    (
+      String(localized: "Purple"),
+      Color(nsColor: NSColor(calibratedRed: 0.9, green: 0.82, blue: 0.96, alpha: 1))
+    ),
+    (
+      String(localized: "Gray"),
+      Color(nsColor: NSColor(calibratedRed: 0.88, green: 0.88, blue: 0.9, alpha: 1))
+    ),
   ]
 
   private var selectionRangeLabel: String {
@@ -160,8 +185,8 @@ struct ConditionalFormattingSheet: View {
   var body: some View {
     SparkDialog(
       title: "Conditional Formatting",
-      subtitle: subtitle,
-      primaryTitle: applyButtonTitle,
+      subtitle: "\(subtitle)",
+      primaryTitle: "\(applyButtonTitle)",
       primaryDisabled: !canApply,
       cancelTitle: "Done",
       onCancel: onDismiss,
@@ -192,9 +217,9 @@ struct ConditionalFormattingSheet: View {
 
   private var subtitle: String {
     if let editingRuleID, let rule = rules.first(where: { $0.id == editingRuleID }) {
-      return "Editing a rule on \(Self.rangeLabel(rule.range))"
+      return String(localized: "Editing a rule on \(Self.rangeLabel(rule.range))")
     }
-    return "New rule for \(selectionRangeLabel)"
+    return String(localized: "New rule for \(selectionRangeLabel)")
   }
 
   /// Every rule on the sheet, first rule first. The selected one is in the editor.
@@ -216,18 +241,22 @@ struct ConditionalFormattingSheet: View {
       }
       Divider()
       HStack(spacing: 2) {
-        listButton("plus", help: "New rule") { startNewRule() }
-        listButton("minus", help: "Delete the selected rule") {
+        listButton("plus", help: String(localized: "New rule")) { startNewRule() }
+        listButton("minus", help: String(localized: "Delete the selected rule")) {
           guard let editingRuleID else { return }
           viewModel.removeConditionalFormatRules(ids: [editingRuleID])
           startNewRule()
         }
         .disabled(editingRuleID == nil)
         Spacer()
-        listButton("chevron.up", help: "Check this rule earlier") { moveSelected(-1) }
-          .disabled(selectedIndex.map { $0 == 0 } ?? true)
-        listButton("chevron.down", help: "Check this rule later") { moveSelected(1) }
-          .disabled(selectedIndex.map { $0 >= rules.count - 1 } ?? true)
+        listButton("chevron.up", help: String(localized: "Check this rule earlier")) {
+          moveSelected(-1)
+        }
+        .disabled(selectedIndex.map { $0 == 0 } ?? true)
+        listButton("chevron.down", help: String(localized: "Check this rule later")) {
+          moveSelected(1)
+        }
+        .disabled(selectedIndex.map { $0 >= rules.count - 1 } ?? true)
       }
       .padding(4)
     }
@@ -298,10 +327,10 @@ struct ConditionalFormattingSheet: View {
       HStack(spacing: 6) {
         Picker("Type", selection: $ruleType) {
           ForEach(RuleType.allCases) { type in
-            Text(type.rawValue).tag(type)
+            Text(type.localizedName).tag(type)
           }
         }
-        SparkInfoButton(title: ruleType.rawValue, text: ruleType.explanation)
+        SparkInfoButton(title: "\(ruleType.localizedName)", text: "\(ruleType.explanation)")
       }
 
       switch ruleType {
@@ -329,7 +358,7 @@ struct ConditionalFormattingSheet: View {
     Section("Condition") {
       Picker("Rule", selection: $highlightKind) {
         ForEach(HighlightKind.allCases) { kind in
-          Text(kind.rawValue).tag(kind)
+          Text(kind.localizedName).tag(kind)
         }
       }
 
@@ -459,10 +488,13 @@ struct ConditionalFormattingSheet: View {
 
   private var iconThresholdHelp: String {
     var text =
-      "Percent is a share of the way from the lowest value to the highest. Percentile ranks "
-      + "the values. Number is the value itself."
+      String(
+        localized:
+          "Percent is a share of the way from the lowest value to the highest. Percentile ranks the values. Number is the value itself."
+      )
     if Self.thresholdsCross(upper: iconUpper, lower: iconLower) {
-      text += " The first threshold is below the second, so the middle icon never shows."
+      text += String(
+        localized: " The first threshold is below the second, so the middle icon never shows.")
     }
     return text
   }
@@ -562,7 +594,7 @@ struct ConditionalFormattingSheet: View {
       if rule.style.textColor != nil { parts.append("Text") }
       if rule.style.bold == true { parts.append("Bold") }
       if rule.style.italic == true { parts.append("Italic") }
-      return parts.isEmpty ? "No format" : parts.joined(separator: " · ")
+      return parts.isEmpty ? String(localized: "No format") : parts.joined(separator: " · ")
     }
   }
 

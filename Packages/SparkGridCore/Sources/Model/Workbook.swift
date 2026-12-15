@@ -218,6 +218,10 @@ public nonisolated struct Workbook: Codable, Equatable, Sendable {
   public var xlsxThemeData: Data?
   /// Pivot caches kept from the file for the pivot tables on its sheets.
   public var pivotCaches: [PivotCachePart] = []
+  /// The file's own `<dxf>` elements from `styles.xml`, in order. Tables and pivot tables kept
+  /// as they were point at them by number (`dataDxfId="42"`), so a save writes them back first,
+  /// at the same numbers. Without them Excel could not open the file again (tester report, Dec 10).
+  public var xlsxDifferentialFormatsXML: [String] = []
   /// Raw `docProps/custom.xml` from import: the file's custom properties, written back with
   /// Spark Grid's own note of what it saved.
   public var xlsxCustomPropertiesData: Data?
@@ -239,7 +243,7 @@ public nonisolated struct Workbook: Codable, Equatable, Sendable {
 
   public enum CodingKeys: String, CodingKey {
     case sheets, activeSheetIndex, namedRanges, xlsxThemeData, pivotCaches
-    case xlsxCustomPropertiesData
+    case xlsxCustomPropertiesData, xlsxDifferentialFormatsXML
   }
 
   public init(from decoder: Decoder) throws {
@@ -250,6 +254,8 @@ public nonisolated struct Workbook: Codable, Equatable, Sendable {
     xlsxThemeData = try c.decodeIfPresent(Data.self, forKey: .xlsxThemeData)
     pivotCaches = try c.decodeIfPresent([PivotCachePart].self, forKey: .pivotCaches) ?? []
     xlsxCustomPropertiesData = try c.decodeIfPresent(Data.self, forKey: .xlsxCustomPropertiesData)
+    xlsxDifferentialFormatsXML =
+      try c.decodeIfPresent([String].self, forKey: .xlsxDifferentialFormatsXML) ?? []
     if sheets.isEmpty { sheets = [Sheet(name: "Sheet1")] }
     activeSheetIndex = min(max(0, activeSheetIndex), sheets.count - 1)
   }
@@ -264,6 +270,9 @@ public nonisolated struct Workbook: Codable, Equatable, Sendable {
       try c.encode(pivotCaches, forKey: .pivotCaches)
     }
     try c.encodeIfPresent(xlsxCustomPropertiesData, forKey: .xlsxCustomPropertiesData)
+    if !xlsxDifferentialFormatsXML.isEmpty {
+      try c.encode(xlsxDifferentialFormatsXML, forKey: .xlsxDifferentialFormatsXML)
+    }
   }
 
   public var activeSheet: Sheet {

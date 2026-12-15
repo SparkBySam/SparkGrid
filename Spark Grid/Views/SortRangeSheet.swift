@@ -40,7 +40,7 @@ struct SortRangeSheet: View {
   var body: some View {
     SparkDialog(
       title: "Sort",
-      subtitle: subtitle,
+      subtitle: "\(subtitle)",
       primaryTitle: "Sort",
       primaryDisabled: dataRowCount < 1,
       onCancel: onDismiss,
@@ -121,7 +121,10 @@ struct SortRangeSheet: View {
 
   private var subtitle: String {
     let rows = dataRowCount
-    return "Applies to \(range.a1Label) · \(rows) \(rows == 1 ? "row" : "rows")"
+    return String(
+      localized:
+        "Applies to \(range.a1Label) · \(rows) \(rows == 1 ? String(localized: "row") : String(localized: "rows"))"
+    )
   }
 
   private var dataRowCount: Int {
@@ -132,11 +135,11 @@ struct SortRangeSheet: View {
   /// The header text when the first row is a header, otherwise "Column C".
   private func columnName(_ col: Int) -> String {
     let letter = A1Notation.columnLabel(for: col)
-    guard hasHeader else { return "Column \(letter)" }
+    guard hasHeader else { return String(localized: "Column \(letter)") }
     let header = viewModel.displayString(
       at: CellAddress(row: range.normalized.minRow, col: col)
     ).trimmingCharacters(in: .whitespacesAndNewlines)
-    return header.isEmpty ? "Column \(letter)" : header
+    return header.isEmpty ? String(localized: "Column \(letter)") : header
   }
 
   /// A to Z for text, low to high for numbers, old to new for dates.
@@ -161,8 +164,12 @@ struct SortRangeSheet: View {
         texts += 1
       }
     }
-    if dates > 0, dates >= numbers, dates >= texts { return ("Old to new", "New to old") }
-    if numbers > texts { return ("Low to high", "High to low") }
+    if dates > 0, dates >= numbers, dates >= texts {
+      return (String(localized: "Old to new"), String(localized: "New to old"))
+    }
+    if numbers > texts {
+      return (String(localized: "Low to high"), String(localized: "High to low"))
+    }
     return ("A to Z", "Z to A")
   }
 

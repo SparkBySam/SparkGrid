@@ -99,6 +99,18 @@ public final class WorkbookSession {
       parameters: "sheet (optional), index (0-based), count"
     ),
     EngineCommand(
+      id: "sheet.moveRows",
+      label: "Move Rows",
+      shortcut: "",
+      parameters: "sheet (optional), index (0-based), count, to (0-based row they go before)"
+    ),
+    EngineCommand(
+      id: "sheet.moveColumns",
+      label: "Move Columns",
+      shortcut: "",
+      parameters: "sheet (optional), index (0-based), count, to (0-based column they go before)"
+    ),
+    EngineCommand(
       id: "data.sort",
       label: "Sort",
       shortcut: "",
@@ -271,6 +283,10 @@ public final class WorkbookSession {
       return mutateStructure(arguments, workbook: &workbook, axis: .column, inserting: true)
     case "sheet.deleteColumns":
       return mutateStructure(arguments, workbook: &workbook, axis: .column, inserting: false)
+    case "sheet.moveRows":
+      return moveStructure(arguments, workbook: &workbook, axis: .row)
+    case "sheet.moveColumns":
+      return moveStructure(arguments, workbook: &workbook, axis: .column)
     case "data.sort":
       return sort(arguments, workbook: &workbook, sortDisplay: sortDisplay)
     case "sheet.add":
@@ -327,6 +343,8 @@ public final class WorkbookSession {
     applyDateLiteralIfNeeded(to: &cell)
     applyShortDateOrFractionIfNeeded(to: &cell)
     applyTypedNumberOrTimeIfNeeded(to: &cell)
+    // =SUM(A1:A3 is closed to =SUM(A1:A3), as other apps offer (E1).
+    if let closed = FormulaAutoClose.closed(cell.raw) { cell.raw = closed }
     applyFormulaFormatIfNeeded(to: &cell, on: sheet, in: workbook)
     // `#n/a` typed is the error #N/A, as in other apps.
     let upper = cell.raw.trimmingCharacters(in: .whitespaces).uppercased()
@@ -540,8 +558,20 @@ public final class WorkbookSession {
     let sheetName = workbook.sheets[sheetIndex].name
     let change: FormulaRewriter.StructureChange =
       inserting ? .insert(at: index, count: count) : .delete(at: index, count: count)
-    rewriteFormulas(in: &workbook, mutatedSheetName: sheetName, axis: axis, change: change)
-    shiftNamedRanges(in: &workbook, mutatedSheetName: sheetName, axis: axis, change: change)
+    rewriteFormulas(in: &workbook, mutatedSheetName: sheetName) { raw, formulaSheet in
+      FormulaRewriter.shiftForStructure(
+        raw, formulaSheetName: formulaSheet, mutatedSheetName: sheetName, axis: axis,
+        change: change)
+    }
+    shiftNamedRanges(in: &workbook, mutatedSheetName: sheetName) { raw in
+      FormulaRewriter.shiftForStructure(
+        raw, formulaSheetName: sheetName, mutatedSheetName: sheetName, axis: axis, change: change)
+    }
+    rewriteRuleFormulas(in: &workbook) { raw, formulaSheet in
+      FormulaRewriter.shiftForStructure(
+        raw, formulaSheetName: formulaSheet, mutatedSheetName: sheetName, axis: axis,
+        change: change)
+    }
     switch (axis, inserting) {
     case (.row, true):
       SheetStructureMutation.insertRows(into: &workbook.sheets[sheetIndex], at: index, count: count)
@@ -553,6 +583,58 @@ public final class WorkbookSession {
     case (.column, false):
       SheetStructureMutation.deleteColumns(
         in: &workbook.sheets[sheetIndex], at: index, count: count)
+    }
+    return Applied(
+      ok: true,
+      message: "",
+      change: WorkbookChange(structural: true, addresses: [], sheetName: sheetName)
+    )
+  }
+
+  /// Moves whole rows or columns to before `to`; those between close up behind them, and
+  /// formulas, names and everything kept on the sheet follow (asked for by a customer, Dec 10).
+  private func moveStructure(
+    _ arguments: [String: String],
+    workbook: inout Workbook,
+    axis: FormulaRewriter.Axis
+  ) -> Applied {
+    guard let index = intArgument(arguments, "index"), let to = intArgument(arguments, "to"),
+      index >= 0, to >= 0, index < InputBounds.maxStructureCount,
+      to <= InputBounds.maxStructureCount
+    else {
+      return Applied(
+        ok: false, message: "move needs index and to", change: emptyChange(workbook))
+    }
+    let count = InputBounds.cappedCount(intArgument(arguments, "count") ?? 1)
+    guard let move = AxisMove(from: index, count: count, to: to) else {
+      return Applied(ok: false, message: "nothing to move", change: emptyChange(workbook))
+    }
+    guard let sheetIndex = sheetIndex(arguments["sheet"], workbook: workbook) else {
+      return Applied(
+        ok: false, message: "structure sheet was not found", change: emptyChange(workbook))
+    }
+    var sheet = workbook.sheets[sheetIndex]
+    let moved =
+      axis == .row
+      ? SheetStructureMutation.moveRows(in: &sheet, move: move)
+      : SheetStructureMutation.moveColumns(in: &sheet, move: move)
+    guard moved else {
+      return Applied(
+        ok: false, message: SheetStructureMutation.moveRefusal, change: emptyChange(workbook))
+    }
+    workbook.sheets[sheetIndex] = sheet
+    let sheetName = sheet.name
+    rewriteFormulas(in: &workbook, mutatedSheetName: sheetName) { raw, formulaSheet in
+      FormulaRewriter.movingAxis(
+        raw, formulaSheetName: formulaSheet, movedSheetName: sheetName, axis: axis, move: move)
+    }
+    shiftNamedRanges(in: &workbook, mutatedSheetName: sheetName) { raw in
+      FormulaRewriter.movingAxis(
+        raw, formulaSheetName: sheetName, movedSheetName: sheetName, axis: axis, move: move)
+    }
+    rewriteRuleFormulas(in: &workbook) { raw, formulaSheet in
+      FormulaRewriter.movingAxis(
+        raw, formulaSheetName: formulaSheet, movedSheetName: sheetName, axis: axis, move: move)
     }
     return Applied(
       ok: true,
@@ -1032,7 +1114,11 @@ public final class WorkbookSession {
     guard format.numberFormat == .general, format.formatCode == nil else { return }
     cell.raw = Self.storedNumber(reading.value)
     if let code = reading.formatCode {
-      format.numberFormat = reading.isTime ? .time : code.hasPrefix("$") ? .currency : .number
+      format.numberFormat =
+        reading.isTime
+        ? .time
+        : ExcelFormatCode.numberFormatKind(for: code) == .currency
+          ? .currency : .number
       format.formatCode = code
       cell.format = format
     }
@@ -1086,11 +1172,37 @@ public final class WorkbookSession {
     return remainder >= 0 ? remainder : remainder + modulus
   }
 
+  /// Highlight rules written as formulas follow inserted, deleted and moved rows and columns
+  /// as cell formulas do (Dec 14: `=$N2="Late"` kept pointing at the old column).
+  private func rewriteRuleFormulas(
+    in workbook: inout Workbook, rewrite: (String, String) -> String
+  ) {
+    for index in workbook.sheets.indices {
+      let rules = workbook.sheets[index].conditionalFormats
+      guard
+        rules.contains(where: {
+          if case .formula = $0.predicate { true } else { false }
+        })
+      else { continue }
+      let name = workbook.sheets[index].name
+      workbook.sheets[index].conditionalFormats = rules.map { rule in
+        guard case .formula(let raw) = rule.predicate else { return rule }
+        let written = raw.hasPrefix("=") ? raw : "=" + raw
+        var shifted = rewrite(written, name)
+        if !raw.hasPrefix("="), shifted.hasPrefix("=") { shifted.removeFirst() }
+        var next = rule
+        next.predicate = .formula(shifted)
+        return next
+      }
+    }
+  }
+
+  /// Rewrites, with `rewrite(raw, formulaSheetName)`, every formula that can point at
+  /// `mutatedSheetName`.
   private func rewriteFormulas(
     in workbook: inout Workbook,
     mutatedSheetName: String,
-    axis: FormulaRewriter.Axis,
-    change: FormulaRewriter.StructureChange
+    rewrite: @escaping @Sendable (String, String) -> String
   ) {
     // A formula on another sheet can reach the changed sheet only by naming it, so the rest are
     // skipped unparsed. A name with a quote is written with it doubled ('O''Brien'), which still
@@ -1126,13 +1238,7 @@ public final class WorkbookSession {
         var shifted: [(Int, String)] = []
         for index in (chunk * chunkSize)..<min(buffer.count, (chunk + 1) * chunkSize) {
           let candidate = buffer[index]
-          let next = FormulaRewriter.shiftForStructure(
-            candidate.raw,
-            formulaSheetName: sheetNames[candidate.sheetIndex],
-            mutatedSheetName: mutatedSheetName,
-            axis: axis,
-            change: change
-          )
+          let next = rewrite(candidate.raw, sheetNames[candidate.sheetIndex])
           if next != candidate.raw { shifted.append((index, next)) }
         }
         lock.lock()
@@ -1183,11 +1289,11 @@ public final class WorkbookSession {
     }
   }
 
+  /// Moves names that point at `mutatedSheetName`, with `rewrite` given each as a formula.
   private func shiftNamedRanges(
     in workbook: inout Workbook,
     mutatedSheetName: String,
-    axis: FormulaRewriter.Axis,
-    change: FormulaRewriter.StructureChange
+    rewrite: (String) -> String
   ) {
     var next: [String: NamedRange] = [:]
     for (key, named) in workbook.namedRanges {
@@ -1213,13 +1319,7 @@ public final class WorkbookSession {
         absRow: false,
         absCol: false
       )
-      let shifted = FormulaRewriter.shiftForStructure(
-        "=\(A1Reference.formatRange(start: start, end: end))",
-        formulaSheetName: named.sheetName,
-        mutatedSheetName: mutatedSheetName,
-        axis: axis,
-        change: change
-      )
+      let shifted = rewrite("=\(A1Reference.formatRange(start: start, end: end))")
       if shifted == "=#REF!" { continue }
       let body = shifted.hasPrefix("=") ? String(shifted.dropFirst()) : shifted
       guard let (startRef, endRef) = A1Reference.parseFormulaRange(body) else { continue }

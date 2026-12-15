@@ -139,6 +139,10 @@ public nonisolated enum StreamingWorksheet {
       var masters: [Int: Master] = [:]
       var followers: [Follower] = []
       var conditionalFormatting: [String] = []
+      // Spark Grid 1.2 and earlier copied every rule into an extension of its own. Only the
+      // blocks are captured here, so the copies are dropped as they are read; read whole, the
+      // sheet doubled each rule (1.10 bug hunt round two, X3).
+      var inLegacyExtension = false
       var capturedFilter = false
       var sheetViews = 0
       var inFirstSheetView = false
@@ -166,8 +170,18 @@ public nonisolated enum StreamingWorksheet {
           continue
         }
 
+        if localIs(tag, "ext") {
+          if tag.isClose {
+            inLegacyExtension = false
+          } else if !tag.isSelfClose {
+            inLegacyExtension = attribute(tag, "uri") == XLSXCodec.legacySparkGridExtensionURI
+          }
+          index = tag.end
+          continue
+        }
         if localIs(tag, "conditionalFormatting"), !tag.isClose {
-          conditionalFormatting.append(captureElement(tag, name: "conditionalFormatting"))
+          let block = captureElement(tag, name: "conditionalFormatting")
+          if !inLegacyExtension { conditionalFormatting.append(block) }
           continue
         }
         // Sparklines live in the worksheet's extension list as `<x14:sparklineGroups>`.
@@ -187,6 +201,11 @@ public nonisolated enum StreamingWorksheet {
         if localIs(tag, "sheetView"), !tag.isClose {
           sheetViews += 1
           inFirstSheetView = sheetViews == 1
+          if inFirstSheetView, let shows = attribute(tag, "showGridLines"),
+            shows == "0" || shows.lowercased() == "false"
+          {
+            sheet.fileExtras.hidesGridlines = true
+          }
           index = tag.end
           if tag.isSelfClose { inFirstSheetView = false }
           continue

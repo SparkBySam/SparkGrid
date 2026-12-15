@@ -33,11 +33,11 @@ extension SpreadsheetViewModel {
 
     if confirmDiscard, let warning = mergeWarningText(for: planned) {
       let alert = NSAlert()
-      alert.messageText = "Merge Cells?"
+      alert.messageText = String(localized: "Merge Cells?")
       alert.informativeText = warning
       alert.alertStyle = .warning
-      alert.addButton(withTitle: "Merge")
-      alert.addButton(withTitle: "Cancel")
+      alert.addButton(withTitle: String(localized: "Merge"))
+      alert.addButton(withTitle: String(localized: "Cancel"))
       guard alert.runModal() == .alertFirstButtonReturn else { return .cancelled }
     }
 
@@ -279,7 +279,7 @@ extension SpreadsheetViewModel {
     let before = sheet.charts
     var next = chart
     if next.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      next.title = "\(next.kind.title) Chart"
+      next.title = String(localized: "\(next.kind.title) Chart")
     }
     sheet.charts.append(next)
     applyCharts(sheet.charts, undoBefore: before, actionName: "Insert Chart")
@@ -457,7 +457,7 @@ extension SpreadsheetViewModel {
         actionName: actionName
       )
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
     notifyGridRefresh()
   }
 
@@ -472,7 +472,7 @@ extension SpreadsheetViewModel {
     undoManager?.registerUndo(withTarget: self) { target in
       target.applyMergedRanges(undoBefore, undoBefore: ranges, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
     notifyGridRefresh()
   }
 
@@ -494,7 +494,7 @@ extension SpreadsheetViewModel {
     undoManager?.registerUndo(withTarget: self) { target in
       target.applyCharts(undoBefore, undoBefore: charts, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
     notifyGridRefresh()
   }
 }

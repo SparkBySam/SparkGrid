@@ -9,6 +9,9 @@ extension XLSXCodec {
   // MARK: - Sheet extras (freeze, autofilter, CF, merges, theme) from / into worksheet XML
 
   public static func importFreezePanes(from worksheet: Worksheet, into sheet: inout Sheet) {
+    if worksheet.sheetViews?.items.first?.showGridLines == false {
+      sheet.fileExtras.hidesGridlines = true
+    }
     guard let pane = worksheet.sheetViews?.items.first?.pane else { return }
     let state = pane.state?.lowercased() ?? ""
     guard state == "frozen" || state == "frozensplit" else { return }
@@ -162,7 +165,7 @@ extension XLSXCodec {
   }
 
   /// The extension id Spark Grid 1.2 and earlier wrote. Excel's own is `{78C0D931-…}`.
-  private static let legacySparkGridExtensionURI = "{78C0FAFA-122D-4D67-B399-A730565E8757}"
+  static let legacySparkGridExtensionURI = "{78C0FAFA-122D-4D67-B399-A730565E8757}"
 
   /// Drops sheet rules that point at an extension rule already read (`<x14:id>`), as Excel
   /// does for data bars, so the rule opens once with the extension's fuller settings.
@@ -483,11 +486,18 @@ extension XLSXCodec {
     return try? encoder.encode(pivots)
   }
 
-  public static func sheetViewsXML(frozenRows: Int, frozenColumns: Int) -> String {
-    guard frozenRows > 0 || frozenColumns > 0 else { return "" }
+  public static func sheetViewsXML(
+    frozenRows: Int, frozenColumns: Int, hidesGridlines: Bool = false
+  ) -> String {
+    let view =
+      hidesGridlines
+      ? #"<sheetView showGridLines="0" workbookViewId="0""# : #"<sheetView workbookViewId="0""#
+    guard frozenRows > 0 || frozenColumns > 0 else {
+      return hidesGridlines ? "<sheetViews>\(view)/></sheetViews>" : ""
+    }
     let topLeft = CellAddress(row: frozenRows, col: frozenColumns).a1
     return """
-      <sheetViews><sheetView workbookViewId="0"><pane xSplit="\(frozenColumns)" ySplit="\(frozenRows)" topLeftCell="\(topLeft)" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
+      <sheetViews>\(view)><pane xSplit="\(frozenColumns)" ySplit="\(frozenRows)" topLeftCell="\(topLeft)" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
       """
   }
 
@@ -747,27 +757,33 @@ extension XLSXCodec {
     return xml
   }
 
-  public static func dxfsXML(_ dxfs: [ConditionalFormatStyle]) -> String {
-    guard !dxfs.isEmpty else { return #"<dxfs count="0"/>"# }
-    var body = ""
-    for style in dxfs {
-      var font = ""
-      font += dxfToggleXML("b", style.bold)
-      font += dxfToggleXML("i", style.italic)
-      if let rgb = style.textColor.map(rgbHex) {
-        font += #"<color rgb="FF\#(rgb)"/>"#
-      }
-      let fontXML = font.isEmpty ? "" : "<font>\(font)</font>"
-      var fillXML = ""
-      // Excel reads a highlight's solid fill from bgColor; other apps read fgColor. Both say the
-      // same color, as Excel itself accepts.
-      if let rgb = style.fillColor.map(rgbHex) {
-        fillXML =
-          #"<fill><patternFill patternType="solid"><fgColor rgb="FF\#(rgb)"/><bgColor rgb="FF\#(rgb)"/></patternFill></fill>"#
-      }
-      body += "<dxf>\(fontXML)\(fillXML)</dxf>"
+  /// `kept` are the file's own `<dxf>` elements, written first and unchanged so tables and pivot
+  /// tables that point at them by number still find them.
+  /// `kept` are the file's own `<dxf>` elements, written first and unchanged so tables and pivot
+  /// tables that point at them by number still find them.
+  public static func dxfsXML(_ dxfs: [ConditionalFormatStyle], kept: [String] = []) -> String {
+    guard !dxfs.isEmpty || !kept.isEmpty else { return #"<dxfs count="0"/>"# }
+    let body = kept.joined() + dxfs.map(dxfElementXML).joined()
+    return #"<dxfs count="\#(kept.count + dxfs.count)">\#(body)</dxfs>"#
+  }
+
+  /// One highlight format as a `<dxf>` element.
+  public static func dxfElementXML(_ style: ConditionalFormatStyle) -> String {
+    var font = ""
+    font += dxfToggleXML("b", style.bold)
+    font += dxfToggleXML("i", style.italic)
+    if let rgb = style.textColor.map(rgbHex) {
+      font += #"<color rgb="FF\#(rgb)"/>"#
     }
-    return #"<dxfs count="\#(dxfs.count)">\#(body)</dxfs>"#
+    let fontXML = font.isEmpty ? "" : "<font>\(font)</font>"
+    var fillXML = ""
+    // Excel reads a highlight's solid fill from bgColor; other apps read fgColor. Both say the
+    // same color, as Excel itself accepts.
+    if let rgb = style.fillColor.map(rgbHex) {
+      fillXML =
+        #"<fill><patternFill patternType="solid"><fgColor rgb="FF\#(rgb)"/><bgColor rgb="FF\#(rgb)"/></patternFill></fill>"#
+    }
+    return "<dxf>\(fontXML)\(fillXML)</dxf>"
   }
 
   public static func sparkChartsJSON(_ charts: [SheetChart]) -> Data? {

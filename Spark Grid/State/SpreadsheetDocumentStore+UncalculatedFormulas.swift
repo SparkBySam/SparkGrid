@@ -86,7 +86,7 @@ extension SpreadsheetDocumentStore {
     panel.canCreateDirectories = true
     // Beside the file it copies.
     panel.directoryURL = url.deletingLastPathComponent()
-    panel.message = "Keep a copy of the file as it was when you opened it."
+    panel.message = String(localized: "Keep a copy of the file as it was when you opened it.")
     panel.beginSheetModal(for: window) { response in
       guard response == .OK, let destination = panel.url else { return }
       let reading = url.startAccessingSecurityScopedResource()
@@ -99,7 +99,7 @@ extension SpreadsheetDocumentStore {
         try fileManager.copyItem(at: url, to: destination)
       } catch {
         let failed = NSAlert(error: error)
-        failed.messageText = "Couldn't save the copy"
+        failed.messageText = String(localized: "Couldn't save the copy")
         failed.beginSheetModal(for: window)
       }
     }

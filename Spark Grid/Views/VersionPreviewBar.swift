@@ -54,6 +54,10 @@ struct VersionPreviewBar: View {
         if viewModel.restoreVersionPreview() {
           viewModel.closeVersionPreview()
           window?.performClose(nil)
+        } else {
+          // The workbook's own window was closed: say so rather than do nothing (Dec 14).
+          viewModel.protectionNotice = String(
+            localized: "Open the workbook this version came from, then restore it from there.")
         }
       }
       .buttonStyle(.link)

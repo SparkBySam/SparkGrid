@@ -144,8 +144,13 @@ extension SpreadsheetViewModel {
     return true
   }
 
+  /// Replaces every match the sheet lets be changed, as one undo step, and returns how many. A
+  /// locked cell is left and not counted: on a protected sheet this said "1 replaced" while
+  /// nothing changed (1.10 bug hunt round two, R2), and its empty step still sat on Undo.
   func replaceAll() -> Int {
-    let matches = collectFindMatches()
+    let matches = collectFindMatches().filter {
+      protectionAllows([CellRange(start: $0, end: $0)])
+    }
     guard !matches.isEmpty else { return 0 }
     undoManager?.beginUndoGrouping()
     var count = 0
@@ -153,7 +158,7 @@ extension SpreadsheetViewModel {
       if replaceMatch(at: address) { count += 1 }
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Replace All")
+    undoManager?.setActionName(String(localized: "Replace All"))
     refreshFindMatches()
     return count
   }
@@ -211,10 +216,12 @@ extension SpreadsheetViewModel {
   }
 
   private func replaceMatch(at address: CellAddress) -> Bool {
-    guard
+    let cell = activeSheet.cell(at: address)
+    guard protectionAllows([CellRange(start: address, end: address)]),
       let entry = FindReplace.newEntry(
-        raw: activeSheet.cell(at: address).raw, display: displayString(at: address),
-        query: findQuery, replacement: findReplaceText, options: findOptions)
+        raw: cell.raw, display: displayString(at: address),
+        query: findQuery, replacement: findReplaceText, options: findOptions,
+        plainAmount: cell.format?.showsPlainAmount ?? true)
     else { return false }
     setCellValue(entry, at: address)
     return true
@@ -369,10 +376,11 @@ extension SpreadsheetViewModel {
     }
     guard n.maxRow > n.minRow else {
       let alert = NSAlert()
-      alert.messageText = "Select at least two rows to create a filter."
-      alert.informativeText = "Filters need a header row and at least one data row."
+      alert.messageText = String(localized: "Select at least two rows to create a filter.")
+      alert.informativeText = String(
+        localized: "Filters need a header row and at least one data row.")
       alert.alertStyle = .informational
-      alert.addButton(withTitle: "OK")
+      alert.addButton(withTitle: String(localized: "OK"))
       // Attached to the window, so the rest of the app stays usable.
       if let window = NSApp.keyWindow {
         alert.beginSheetModal(for: window)
@@ -401,7 +409,7 @@ extension SpreadsheetViewModel {
     undoManager?.registerUndo(withTarget: self) { target in
       target.applyFilterChange(before, action: action)
     }
-    undoManager?.setActionName(action)
+    undoManager?.setActionName(action.localized)
   }
 
   /// Shrinks a large/empty-padded selection to the content table Excel would filter.
@@ -656,7 +664,7 @@ extension SpreadsheetViewModel {
       registerSortUndo(
         sheetName: activeSheet.name, rangeLabel: range.a1Label, column: column, hasHeader: true,
         firstDataRow: firstDataRow, appliedOrder: lastSortOrder, formulasBefore: formulasBefore,
-        action: "Unsort")
+        action: String(localized: "Unsort"))
     } else {
       guard applyCommand("data.sort", arguments, incremental: false) else { return }
       let moved = lastSortOrder
@@ -729,7 +737,7 @@ extension SpreadsheetViewModel {
         end: CellAddress(row: n.maxRow, col: n.maxCol)),
       actionName: "Remove Duplicates")
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Remove Duplicates")
+    undoManager?.setActionName(String(localized: "Remove Duplicates"))
     notifyGridRefresh()
     return .removed(count: repeats.count, kept: kept.count)
   }
@@ -776,7 +784,7 @@ extension SpreadsheetViewModel {
         action: action)
       target.notifyGridRefresh()
     }
-    undoManager?.setActionName(action)
+    undoManager?.setActionName(action.localized)
   }
 
   /// The formulas in a sort's data rows, by address.

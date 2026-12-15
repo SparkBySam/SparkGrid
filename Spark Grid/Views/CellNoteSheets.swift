@@ -140,7 +140,7 @@ struct CommentSheet: View {
   var body: some View {
     SparkDialog(
       title: existing == nil ? "Add Comment" : "Edit Comment",
-      subtitle: subtitle,
+      subtitle: "\(subtitle)",
       primaryTitle: existing == nil ? "Add" : "Save",
       primaryDisabled: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       onCancel: onDismiss,

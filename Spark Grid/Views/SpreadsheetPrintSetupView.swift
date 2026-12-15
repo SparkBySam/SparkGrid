@@ -41,7 +41,7 @@ struct SpreadsheetPrintSetupView: View {
   }
 
   private var rangeSummary: String {
-    guard let page = pages.first else { return "No content" }
+    guard let page = pages.first else { return String(localized: "No content") }
     let range = page.range.normalized
     let start = CellAddress(row: range.minRow, col: range.minCol).a1
     let end = CellAddress(row: range.maxRow, col: range.maxCol).a1
@@ -50,6 +50,8 @@ struct SpreadsheetPrintSetupView: View {
   }
 
   private var hasFrozenRows: Bool { viewModel.activeSheet.frozenRows > 0 }
+  /// Rows to repeat set for the sheet (File > Print Area), which print in place of frozen rows.
+  private var hasTitleRows: Bool { viewModel.activeSheet.fileExtras.printTitleRows != nil }
   private var hasFrozenColumns: Bool { viewModel.activeSheet.frozenColumns > 0 }
 
   var body: some View {
@@ -109,9 +111,10 @@ struct SpreadsheetPrintSetupView: View {
   private var pageCountLabel: String {
     if pages.isEmpty { return "Nothing to print" }
     if options.scope == .workbook {
-      return "\(pages.count) \(pages.count == 1 ? "sheet" : "sheets")"
+      return pages.count == 1
+        ? String(localized: "1 sheet") : String(localized: "\(pages.count) sheets")
     }
-    return "Range \(rangeSummary)"
+    return String(localized: "Range \(rangeSummary)")
   }
 
   private var previewPane: some View {
@@ -135,15 +138,15 @@ struct SpreadsheetPrintSetupView: View {
   private var scopeLabel: String {
     switch options.scope {
     case .printArea:
-      return "Printing the print area"
+      return String(localized: "Printing the print area")
     case .selectedCells:
-      return "Printing \(rangeSummary)"
+      return String(localized: "Printing \(rangeSummary)")
     case .populatedCells:
-      return "Printing the cells in use"
+      return String(localized: "Printing the cells in use")
     case .wholeSheet:
-      return "Printing the whole sheet"
+      return String(localized: "Printing the whole sheet")
     case .workbook:
-      return "Printing every sheet"
+      return String(localized: "Printing every sheet")
     }
   }
 
@@ -151,7 +154,7 @@ struct SpreadsheetPrintSetupView: View {
     _ label: String, selection: Binding<Value>, @ViewBuilder items: () -> Items
   ) -> some View {
     let content = items()
-    return SparkDialogRow(label: label) {
+    return SparkDialogRow(label: "\(label)") {
       Picker(label, selection: selection) { content }
         .labelsHidden()
         .pickerStyle(.menu)
@@ -161,7 +164,7 @@ struct SpreadsheetPrintSetupView: View {
 
   private func switchRow(_ label: String, isOn: Binding<Bool>, disabled: Bool = false) -> some View
   {
-    SparkDialogRow(label: label) {
+    SparkDialogRow(label: "\(label)") {
       Toggle("", isOn: isOn)
         .toggleStyle(.switch)
         .controlSize(.small)
@@ -179,65 +182,75 @@ struct SpreadsheetPrintSetupView: View {
         menuPicker("Print", selection: $options.scope) {
           ForEach(SpreadsheetPrintScope.allCases) { scope in
             if options.canUseScope(scope, viewModel: viewModel) {
-              Text(scope.rawValue).tag(scope)
+              Text(scope.localizedName).tag(scope)
             }
           }
         }
         SparkDialogDivider()
         switchRow("Gridlines", isOn: $options.showGridlines)
         SparkDialogDivider()
-        switchRow("Row and column headings", isOn: $options.showHeadings)
-        SparkDialogDivider()
-        switchRow("Repeat frozen rows", isOn: $options.repeatFrozenRows, disabled: !hasFrozenRows)
+        switchRow(String(localized: "Row and column headings"), isOn: $options.showHeadings)
         SparkDialogDivider()
         switchRow(
-          "Repeat frozen columns", isOn: $options.repeatFrozenColumns, disabled: !hasFrozenColumns)
+          hasTitleRows
+            ? String(localized: "Repeat title rows") : String(localized: "Repeat frozen rows"),
+          isOn: $options.repeatFrozenRows,
+          disabled: !hasFrozenRows && !hasTitleRows)
+        SparkDialogDivider()
+        switchRow(
+          String(localized: "Repeat frozen columns"), isOn: $options.repeatFrozenColumns,
+          disabled: !hasFrozenColumns)
       }
-      if !hasFrozenRows && !hasFrozenColumns {
-        Text("Freeze rows or columns (Sheet ▸ Freeze) to repeat them on every page.")
-          .font(.system(size: 11))
-          .foregroundStyle(SparkStyle.secondaryLabel)
-          .fixedSize(horizontal: false, vertical: true)
+      if !hasFrozenRows && !hasFrozenColumns && !hasTitleRows {
+        Text(
+          "Freeze rows or columns (View ▸ Freeze), or choose File ▸ Print Area ▸ Repeat Rows on Each Page, to repeat them on every page."
+        )
+        .font(.system(size: 11))
+        .foregroundStyle(SparkStyle.secondaryLabel)
+        .fixedSize(horizontal: false, vertical: true)
       }
 
       SparkDialogSection(title: "Page")
       SparkDialogGroup {
         SparkDialogRow(label: "Orientation") {
           SparkSegmentedPicker(
-            selection: $options.isLandscape, options: [(false, "Portrait"), (true, "Landscape")],
+            selection: $options.isLandscape,
+            options: [
+              (false, String(localized: "Portrait")), (true, String(localized: "Landscape")),
+            ],
             equalWidths: true)
         }
         SparkDialogDivider()
-        menuPicker("Paper", selection: $options.paper) {
-          ForEach(SpreadsheetPrintPaper.allCases) { Text($0.rawValue).tag($0) }
+        menuPicker(String(localized: "Paper"), selection: $options.paper) {
+          ForEach(SpreadsheetPrintPaper.allCases) { Text($0.localizedName).tag($0) }
         }
         SparkDialogDivider()
-        menuPicker("Fit", selection: $options.scale) {
-          ForEach(SpreadsheetPrintScale.allCases) { Text($0.rawValue).tag($0) }
+        menuPicker(String(localized: "Fit"), selection: $options.scale) {
+          ForEach(SpreadsheetPrintScale.allCases) { Text($0.localizedName).tag($0) }
         }
         SparkDialogDivider()
-        menuPicker("Margins", selection: $options.margins) {
-          ForEach(SpreadsheetPrintMarginPreset.allCases) { Text($0.rawValue).tag($0) }
+        menuPicker(String(localized: "Margins"), selection: $options.margins) {
+          ForEach(SpreadsheetPrintMarginPreset.allCases) { Text($0.localizedName).tag($0) }
         }
         SparkDialogDivider()
-        menuPicker("Page order", selection: $options.pageOrder) {
-          ForEach(SpreadsheetPrintPageOrder.allCases) { Text($0.rawValue).tag($0) }
+        menuPicker(String(localized: "Page order"), selection: $options.pageOrder) {
+          ForEach(SpreadsheetPrintPageOrder.allCases) { Text($0.localizedName).tag($0) }
         }
         SparkDialogDivider()
-        menuPicker("Across the page", selection: $options.horizontalAlign) {
-          ForEach(SpreadsheetPrintHorizontalAlign.allCases) { Text($0.rawValue).tag($0) }
+        menuPicker(String(localized: "Across the page"), selection: $options.horizontalAlign) {
+          ForEach(SpreadsheetPrintHorizontalAlign.allCases) { Text($0.localizedName).tag($0) }
         }
         SparkDialogDivider()
-        menuPicker("Down the page", selection: $options.verticalAlign) {
-          ForEach(SpreadsheetPrintVerticalAlign.allCases) { Text($0.rawValue).tag($0) }
+        menuPicker(String(localized: "Down the page"), selection: $options.verticalAlign) {
+          ForEach(SpreadsheetPrintVerticalAlign.allCases) { Text($0.localizedName).tag($0) }
         }
       }
 
       SparkDialogSection(title: "Header & footer")
       SparkDialogGroup {
-        switchRow("Page numbers", isOn: $options.headersFooters.pageNumbers)
+        switchRow(String(localized: "Page numbers"), isOn: $options.headersFooters.pageNumbers)
         SparkDialogDivider()
-        switchRow("Workbook title", isOn: $options.headersFooters.workbookTitle)
+        switchRow(String(localized: "Workbook title"), isOn: $options.headersFooters.workbookTitle)
         SparkDialogDivider()
         switchRow("Sheet name", isOn: $options.headersFooters.sheetName)
         SparkDialogDivider()

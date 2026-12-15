@@ -1000,7 +1000,13 @@ final class SpreadsheetGridNSView: NSView {
   }
 
   private func gridLineColor() -> NSColor {
-    theme.gridLine
+    hidesGridlines ? .clear : theme.gridLine
+  }
+
+  /// View > Gridlines is off for this sheet, or the file was saved that way (1.10 round two, X2).
+  /// Headers keep their lines.
+  private var hidesGridlines: Bool {
+    sheetForLayout()?.fileExtras.hidesGridlines ?? false
   }
 
   /// Header cells use the same line as cells. The old light-mode value replaced the
@@ -1969,6 +1975,14 @@ final class SpreadsheetGridNSView: NSView {
     var source: CellRange
     var grab: CellAddress
     var target: CellAddress
+    /// Set when whole rows or columns are dragged. With Shift held, or when the drag started on
+    /// their headers, they go between the others instead of over them (asked for by a
+    /// customer, Dec 10).
+    var wholeAxis: SpreadsheetViewModel.SelectionAxis?
+    var fromHeader = false
+    /// The row or column they would go before, while they would go between the others.
+    var insertBefore: Int?
+    var hasMoved = false
   }
 
   private var cellMoveDrag: CellMoveDrag?
@@ -1977,7 +1991,7 @@ final class SpreadsheetGridNSView: NSView {
   /// cells, as in other spreadsheet apps (asked for by Sam, Nov 19).
   private func selectionBorderHit(at point: NSPoint) -> CellRange? {
     guard let viewModel, !viewModel.isEditing, !isEditorActive,
-      !viewModel.hasMultipleSelectionRanges, viewModel.selectionAxis == .cells,
+      !viewModel.hasMultipleSelectionRanges, viewModel.selectionAxis != .sheet,
       !isPointInFillHandle(point), contentRect.contains(point)
     else { return nil }
     let range = (viewModel.selectionRanges.last ?? viewModel.selectionRange)
@@ -1992,6 +2006,48 @@ final class SpreadsheetGridNSView: NSView {
     return CellRange(
       start: CellAddress(row: n.minRow, col: n.minCol),
       end: CellAddress(row: n.maxRow, col: n.maxCol))
+  }
+
+  /// Whole selected rows or columns when `point` is on one of their headers, where a drag
+  /// moves them between the others.
+  private func selectedHeaderHit(at point: NSPoint) -> SpreadsheetViewModel.SelectionAxis? {
+    guard let viewModel, !viewModel.isEditing, !viewModel.hasMultipleSelectionRanges else {
+      return nil
+    }
+    let n = (viewModel.selectionRanges.last ?? viewModel.selectionRange).normalized
+    switch headerHit(at: point) {
+    case .column(let col) where viewModel.selectionAxis == .column:
+      return (n.minCol...n.maxCol).contains(col) ? .column : nil
+    case .row(let row) where viewModel.selectionAxis == .row:
+      return (n.minRow...n.maxRow).contains(row) ? .row : nil
+    default:
+      return nil
+    }
+  }
+
+  /// The row or column boundary nearest `point`: the one dragged rows or columns would go
+  /// before.
+  private func insertionBoundary(
+    _ axis: SpreadsheetViewModel.SelectionAxis, at point: NSPoint
+  ) -> Int {
+    if axis == .column {
+      let x = max(headerSize, min(point.x, bounds.width - 1))
+      let col = columnAtContent(x: x)
+      return x > (xForColumn(col) + xForColumn(col + 1)) / 2 ? col + 1 : col
+    }
+    let y = max(headerSize, min(point.y, bounds.height - 1))
+    let row = rowAtContent(y: y)
+    return y > (yForRow(row) + yForRow(row + 1)) / 2 ? row + 1 : row
+  }
+
+  /// The move dragged rows or columns would make, or nil when dropping them would change
+  /// nothing.
+  private func wholeMove(for drag: CellMoveDrag) -> AxisMove? {
+    guard let axis = drag.wholeAxis, let to = drag.insertBefore else { return nil }
+    let n = drag.source.normalized
+    return axis == .column
+      ? AxisMove(from: n.minCol, count: n.maxCol - n.minCol + 1, to: to)
+      : AxisMove(from: n.minRow, count: n.maxRow - n.minRow + 1, to: to)
   }
 
   private func isPointInFillHandle(_ point: NSPoint) -> Bool {
@@ -2718,7 +2774,11 @@ final class SpreadsheetGridNSView: NSView {
     case .row:
       NSCursor.resizeUpDown.set()
     default:
-      NSCursor.arrow.set()
+      if selectedHeaderHit(at: point) != nil {
+        NSCursor.openHand.set()
+      } else {
+        NSCursor.arrow.set()
+      }
     }
   }
 
@@ -4478,8 +4538,8 @@ final class SpreadsheetGridNSView: NSView {
     let palette = paletteResolvedOnMainThread()
     let dark = palette.isDark
     let background = resolvedDrawColor(palette.canvas)
-    let grid = resolvedDrawColor(palette.gridLine)
-    let headerLine = grid
+    let headerLine = resolvedDrawColor(palette.gridLine)
+    let grid = sheet.fileExtras.hidesGridlines ? NSColor.clear : headerLine
     let headerFill = resolvedDrawColor(palette.chrome)
     let headerText = resolvedDrawColor(palette.secondaryLabel)
     let merges = MergeLookup(ranges: sheet.mergedRanges)
@@ -5085,7 +5145,8 @@ final class SpreadsheetGridNSView: NSView {
   }
 
   private func gridlinePlaceholder(size: NSSize) -> NSImage? {
-    let key = "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
+    let key =
+      "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))\(hidesGridlines ? "-plain" : "")"
     if let cached = gridlinePlaceholderCache[key] { return cached }
     let image = renderManual(viewRect: NSRect(origin: .zero, size: size)) {
       theme.canvas.setFill()
@@ -6207,7 +6268,7 @@ final class SpreadsheetGridNSView: NSView {
     region: GridLineRegion,
     clipRect: NSRect
   ) {
-    guard !clipRect.isEmpty else { return }
+    guard !clipRect.isEmpty, !hidesGridlines else { return }
 
     let frozenRows = frozenRowCount()
     let frozenCols = frozenColumnCount()
@@ -7820,7 +7881,8 @@ final class SpreadsheetGridNSView: NSView {
 
     let isFilterHeader = filterHeaderCell(row: address.row, col: address.col, viewModel: viewModel)
     let hideValue = paint.dataBarFraction != nil && paint.dataBarShowValue == false
-    let drawFormat = paintFormat ?? cell.format ?? CellFormat()
+    let drawFormat = CellFormatRenderer.resolvingGeneralAlignment(
+      paintFormat ?? cell.format ?? CellFormat(), for: value, keptAsText: cell.isText ?? false)
     if !hideValue, cell.hasContent, !drawFormat.overflowsUnclipped {
       if !displayText.isEmpty {
         let textRect = textDrawingRect(
@@ -8230,7 +8292,9 @@ final class SpreadsheetGridNSView: NSView {
     }
     let cached = cachedCellPaint(at: address, viewModel: viewModel, sheet: sheet, cell: cell)
     let paint = cached.paint
-    let format = paint.format ?? cell.format ?? CellFormat()
+    let format = CellFormatRenderer.resolvingGeneralAlignment(
+      paint.format ?? cell.format ?? CellFormat(), for: cached.value,
+      keptAsText: cell.isText ?? false)
     guard format.overflowsUnclipped else { return }
     if paint.dataBarFraction != nil && paint.dataBarShowValue == false { return }
     guard !cached.displayText.isEmpty else { return }
@@ -8807,7 +8871,8 @@ final class SpreadsheetGridNSView: NSView {
     // What the cell shows, so a formula such as `=Reps!$B$2` ticks the name it gives.
     let current = viewModel.displayString(at: address)
     if items.isEmpty {
-      let empty = menu.addItem(withTitle: "No choices", action: nil, keyEquivalent: "")
+      let empty = menu.addItem(
+        withTitle: String(localized: "No choices"), action: nil, keyEquivalent: "")
       empty.isEnabled = false
     }
     for item in items {
@@ -9247,8 +9312,26 @@ final class SpreadsheetGridNSView: NSView {
       }
     }
 
-    // Where cells dragged by their border would land.
-    if let drag = cellMoveDrag {
+    // Where whole rows or columns dragged between the others would go: a line between two.
+    if let drag = cellMoveDrag, drag.insertBefore != nil {
+      if let move = wholeMove(for: drag) {
+        let area = contentRect
+        let line: NSRect
+        if drag.wholeAxis == .column {
+          let x = xForColumn(move.to)
+          line = NSRect(x: x - 1.5, y: area.minY, width: 3, height: area.height)
+        } else {
+          let y = yForRow(move.to)
+          line = NSRect(x: area.minX, y: y - 1.5, width: area.width, height: 3)
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: area).addClip()
+        theme.accent.setFill()
+        NSBezierPath(rect: line).fill()
+        NSGraphicsContext.restoreGraphicsState()
+      }
+    } else if let drag = cellMoveDrag {
+      // Where cells dragged by their border would land.
       let n = drag.source.normalized
       let target = CellRange(
         start: drag.target,
@@ -10304,8 +10387,10 @@ final class SpreadsheetGridNSView: NSView {
       let at = addressAtContent(point: point)
       let grab = CellAddress(
         row: min(max(at.row, n.minRow), n.maxRow), col: min(max(at.col, n.minCol), n.maxCol))
+      let axis = viewModel?.selectionAxis
       cellMoveDrag = CellMoveDrag(
-        source: source, grab: grab, target: CellAddress(row: n.minRow, col: n.minCol))
+        source: source, grab: grab, target: CellAddress(row: n.minRow, col: n.minCol),
+        wholeAxis: axis == .row || axis == .column ? axis : nil)
       NSCursor.closedHand.set()
       return
     }
@@ -10360,6 +10445,20 @@ final class SpreadsheetGridNSView: NSView {
       if event.modifierFlags.contains(.command) {
         // ⌘-drag on from here adds every column it crosses (Sam, Dec 3).
         if viewModel?.commandClickColumn(col) == true { headerDrag = .addedColumns(anchor: col) }
+      } else if event.modifierFlags.contains(.shift), let viewModel {
+        // Shift-click selects every column from the active one to here (customer report, Dec 15).
+        headerDrag = .columns(anchor: viewModel.shiftClickColumn(col))
+      } else if selectedHeaderHit(at: point) == .column,
+        let viewModel
+      {
+        // A drag from a selected column's header moves the selected columns; a click without a
+        // drag selects this one column, as before.
+        let source = viewModel.selectionRanges.last ?? viewModel.selectionRange
+        cellMoveDrag = CellMoveDrag(
+          source: source, grab: CellAddress(row: 0, col: col),
+          target: CellAddress(row: source.normalized.minRow, col: source.normalized.minCol),
+          wholeAxis: .column, fromHeader: true)
+        NSCursor.closedHand.set()
       } else {
         viewModel?.selectColumn(col)
         headerDrag = .columns(anchor: col)
@@ -10369,6 +10468,17 @@ final class SpreadsheetGridNSView: NSView {
     case .row(let row):
       if event.modifierFlags.contains(.command) {
         if viewModel?.commandClickRow(row) == true { headerDrag = .addedRows(anchor: row) }
+      } else if event.modifierFlags.contains(.shift), let viewModel {
+        headerDrag = .rows(anchor: viewModel.shiftClickRow(row))
+      } else if selectedHeaderHit(at: point) == .row,
+        let viewModel
+      {
+        let source = viewModel.selectionRanges.last ?? viewModel.selectionRange
+        cellMoveDrag = CellMoveDrag(
+          source: source, grab: CellAddress(row: row, col: 0),
+          target: CellAddress(row: source.normalized.minRow, col: source.normalized.minCol),
+          wholeAxis: .row, fromHeader: true)
+        NSCursor.closedHand.set()
       } else {
         viewModel?.selectRow(row)
         headerDrag = .rows(anchor: row)
@@ -10481,6 +10591,14 @@ final class SpreadsheetGridNSView: NSView {
       // A drag from a highlighted cell unhighlights; from any other cell it adds.
       isDraggingSelection = !alreadySelected
       isDraggingDeselection = alreadySelected
+      needsDisplay = true
+      return
+    }
+
+    if event.modifierFlags.contains(.shift), let viewModel {
+      // The box from the active cell to here (Sam, Dec 15); a drag carries on from it.
+      viewModel.shiftClickCell(address)
+      isDraggingSelection = true
       needsDisplay = true
       return
     }
@@ -10629,9 +10747,16 @@ final class SpreadsheetGridNSView: NSView {
     if var drag = cellMoveDrag {
       let at = addressAtDragPoint(point)
       let n = drag.source.normalized
-      drag.target = CellAddress(
-        row: max(0, n.minRow + at.row - drag.grab.row),
-        col: max(0, n.minCol + at.col - drag.grab.col))
+      if let axis = drag.wholeAxis, drag.fromHeader || event.modifierFlags.contains(.shift) {
+        drag.insertBefore = insertionBoundary(axis, at: point)
+        drag.hasMoved = drag.hasMoved || wholeMove(for: drag) != nil
+      } else {
+        drag.insertBefore = nil
+        // Whole columns stay whole: they move only sideways, and whole rows only up or down.
+        drag.target = CellAddress(
+          row: drag.wholeAxis == .column ? n.minRow : max(0, n.minRow + at.row - drag.grab.row),
+          col: drag.wholeAxis == .row ? n.minCol : max(0, n.minCol + at.col - drag.grab.col))
+      }
       cellMoveDrag = drag
       needsDisplay = true
       return
@@ -10705,7 +10830,22 @@ final class SpreadsheetGridNSView: NSView {
     if let drag = cellMoveDrag {
       cellMoveDrag = nil
       let n = drag.source.normalized
-      if drag.target != CellAddress(row: n.minRow, col: n.minCol) {
+      if let move = wholeMove(for: drag) {
+        if drag.wholeAxis == .column {
+          viewModel?.moveWholeColumns(from: move.from, count: move.count, to: move.to)
+        } else {
+          viewModel?.moveWholeRows(from: move.from, count: move.count, to: move.to)
+        }
+      } else if drag.fromHeader {
+        // A click on a selected header, not a drag: select that one row or column.
+        if !drag.hasMoved {
+          if drag.wholeAxis == .column {
+            viewModel?.selectColumn(drag.grab.col)
+          } else {
+            viewModel?.selectRow(drag.grab.row)
+          }
+        }
+      } else if drag.target != CellAddress(row: n.minRow, col: n.minCol) {
         viewModel?.moveCells(drag.source, to: drag.target)
       }
       updateCursor(for: convert(event.locationInWindow, from: nil))
@@ -11064,8 +11204,10 @@ final class SpreadsheetGridNSView: NSView {
     let menu = NSMenu()
     addMenuItem(menu, "Edit Chart…", #selector(handleMenuEditChart(_:)))
     menu.addItem(.separator())
-    addMenuItem(menu, "Copy Chart as Image", #selector(handleMenuCopyChartImage(_:)))
-    addMenuItem(menu, "Save Chart as Image…", #selector(handleMenuSaveChartImage(_:)))
+    addMenuItem(
+      menu, String(localized: "Copy Chart as Image"), #selector(handleMenuCopyChartImage(_:)))
+    addMenuItem(
+      menu, String(localized: "Save Chart as Image…"), #selector(handleMenuSaveChartImage(_:)))
     menu.addItem(.separator())
     addMenuItem(menu, "Delete Chart", #selector(handleMenuDeleteChart(_:)))
     return menu
@@ -11076,11 +11218,15 @@ final class SpreadsheetGridNSView: NSView {
     addMenuItem(menu, "Edit Chart…", #selector(handleMenuEditImportedChart(_:)))
     addMenuItem(menu, "Duplicate Chart", #selector(handleMenuDuplicateImportedChart(_:)))
     menu.addItem(.separator())
-    addMenuItem(menu, "Copy Chart as Image", #selector(handleMenuCopyChartImage(_:)))
-    addMenuItem(menu, "Save Chart as Image…", #selector(handleMenuSaveChartImage(_:)))
+    addMenuItem(
+      menu, String(localized: "Copy Chart as Image"), #selector(handleMenuCopyChartImage(_:)))
+    addMenuItem(
+      menu, String(localized: "Save Chart as Image…"), #selector(handleMenuSaveChartImage(_:)))
     menu.addItem(.separator())
-    addMenuItem(menu, "Bring to Front", #selector(handleMenuImportedChartToFront(_:)))
-    addMenuItem(menu, "Send to Back", #selector(handleMenuImportedChartToBack(_:)))
+    addMenuItem(
+      menu, String(localized: "Bring to Front"), #selector(handleMenuImportedChartToFront(_:)))
+    addMenuItem(
+      menu, String(localized: "Send to Back"), #selector(handleMenuImportedChartToBack(_:)))
     menu.addItem(.separator())
     addMenuItem(menu, "Delete Chart", #selector(handleMenuDeleteImportedChart(_:)))
     return menu
@@ -11220,8 +11366,9 @@ final class SpreadsheetGridNSView: NSView {
       withTitle: "Paste", action: #selector(handleMenuPaste(_:)), keyEquivalent: "")
     paste.target = self
     menu.addItem(.separator())
-    addMenuItem(menu, "Bring to Front", #selector(handleMenuBringImageToFront(_:)))
-    addMenuItem(menu, "Send to Back", #selector(handleMenuSendImageToBack(_:)))
+    addMenuItem(
+      menu, String(localized: "Bring to Front"), #selector(handleMenuBringImageToFront(_:)))
+    addMenuItem(menu, String(localized: "Send to Back"), #selector(handleMenuSendImageToBack(_:)))
     menu.addItem(.separator())
     addMenuItem(menu, "Delete Picture", #selector(handleMenuDeleteImage(_:)))
     return menu
@@ -11252,7 +11399,7 @@ final class SpreadsheetGridNSView: NSView {
     clearFilter.isEnabled = viewModel.filterState != nil
     let clearColumn = addMenuItem(
       menu,
-      "Clear Filter for Column",
+      String(localized: "Clear Filter for Column"),
       #selector(handleMenuClearColumnFilter(_:))
     )
     clearColumn.isEnabled = viewModel.isFilterColumn(viewModel.selectionAnchor.col)
@@ -11270,9 +11417,13 @@ final class SpreadsheetGridNSView: NSView {
     merge.addItem(.separator())
     let unmerge = addMenuItem(merge, "Unmerge Cells", #selector(handleMenuUnmerge(_:)))
     unmerge.isEnabled = viewModel.canUnmergeSelection
-    let mergeItem = NSMenuItem(title: "Merge", action: nil, keyEquivalent: "")
+    let mergeItem = NSMenuItem(title: String(localized: "Merge"), action: nil, keyEquivalent: "")
     mergeItem.submenu = merge
     menu.addItem(mergeItem)
+  }
+
+  @objc private func handleMenuDeleteCells(_ sender: Any?) {
+    viewModel?.confirmDeleteSelectedCells()
   }
 
   @objc private func handleMenuHideRows(_ sender: Any?) {
@@ -11297,6 +11448,10 @@ final class SpreadsheetGridNSView: NSView {
     let showRows = axis != .column
     let showCols = axis != .row
 
+    if axis == .cells {
+      addMenuItem(menu, "Delete Cells…", #selector(handleMenuDeleteCells(_:)))
+      menu.addItem(.separator())
+    }
     if showRows || showCols {
       if showRows {
         addMenuItem(
@@ -11351,7 +11506,8 @@ final class SpreadsheetGridNSView: NSView {
     addMenuItem(borders, "Outside Borders", #selector(handleMenuBorderOutside(_:)))
     addMenuItem(borders, "Bottom Border", #selector(handleMenuBorderBottom(_:)))
     addMenuItem(borders, "No Border", #selector(handleMenuBorderNone(_:)))
-    let bordersItem = NSMenuItem(title: "Borders", action: nil, keyEquivalent: "")
+    let bordersItem = NSMenuItem(
+      title: String(localized: "Borders"), action: nil, keyEquivalent: "")
     bordersItem.submenu = borders
     menu.addItem(bordersItem)
 
@@ -11361,7 +11517,7 @@ final class SpreadsheetGridNSView: NSView {
     addMenuItem(freeze, viewModel.freezeColumnsTitle, #selector(handleMenuFreezeColumns(_:)))
     freeze.addItem(.separator())
     addMenuItem(freeze, "Unfreeze Panes", #selector(handleMenuUnfreezePanes(_:)))
-    let freezeItem = NSMenuItem(title: "Freeze", action: nil, keyEquivalent: "")
+    let freezeItem = NSMenuItem(title: String(localized: "Freeze"), action: nil, keyEquivalent: "")
     freezeItem.submenu = freeze
     menu.addItem(freezeItem)
   }
@@ -11370,7 +11526,7 @@ final class SpreadsheetGridNSView: NSView {
   private func addMenuItem(_ menu: NSMenu, _ title: String, _ action: Selector, tag: Int = 0)
     -> NSMenuItem
   {
-    let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+    let item = menu.addItem(withTitle: title.localized, action: action, keyEquivalent: "")
     item.target = self
     item.tag = tag
     return item
@@ -11546,20 +11702,29 @@ final class SpreadsheetGridNSView: NSView {
 
   static func presentFreezeRequiresOffsetAlert(axis: FreezeAlertAxis) {
     let alert = NSAlert()
-    alert.messageText = "Can’t Freeze Panes"
+    alert.messageText = String(localized: "Can’t Freeze Panes")
     switch axis {
     case .both:
       alert.informativeText =
-        "Select the bottom-right cell of the area you want to keep visible, then try again. For example, select B2 to freeze row 1 and column A."
+        String(
+          localized:
+            "Select the bottom-right cell of the area you want to keep visible, then try again. For example, select B2 to freeze row 1 and column A."
+        )
     case .rows:
       alert.informativeText =
-        "Select the last row you want to keep frozen. For example, select row 3 to freeze rows 1–3."
+        String(
+          localized:
+            "Select the last row you want to keep frozen. For example, select row 3 to freeze rows 1–3."
+        )
     case .columns:
       alert.informativeText =
-        "Select the last column you want to keep frozen. For example, select column C to freeze columns A–C."
+        String(
+          localized:
+            "Select the last column you want to keep frozen. For example, select column C to freeze columns A–C."
+        )
     }
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: String(localized: "OK"))
     alert.runModal()
   }
 
@@ -12230,14 +12395,15 @@ extension SpreadsheetGridNSView {
   override func accessibilityRoleDescription() -> String? { "spreadsheet" }
 
   override func accessibilityLabel() -> String? {
-    guard let viewModel else { return "Spreadsheet" }
+    guard let viewModel else { return String(localized: "Spreadsheet") }
     return "Sheet \(viewModel.activeSheet.name)"
   }
 
   override func accessibilityValue() -> Any? { accessibilityCellDescription() }
 
   override func accessibilityHelp() -> String? {
-    "Arrow keys move between cells. Type to replace the cell, or press F2 to edit it."
+    String(
+      localized: "Arrow keys move between cells. Type to replace the cell, or press F2 to edit it.")
   }
 
   /// "B2, 42, formula =SUM(A1:A3)", or "B2, blank". A range selected reads its size too.
@@ -12272,7 +12438,8 @@ extension SpreadsheetGridNSView {
       guard rect.maxX > headerSize, rect.minX < bounds.width else { continue }
       children.append(
         headerElement(
-          label: "Column \(A1Notation.columnLabel(for: col))", rect: rect, window: window))
+          label: String(localized: "Column \(A1Notation.columnLabel(for: col))"), rect: rect,
+          window: window))
     }
     for row in rows.prefix(200) where rowHeight(at: row) > 0 {
       let rect = rowHeaderRect(for: row)

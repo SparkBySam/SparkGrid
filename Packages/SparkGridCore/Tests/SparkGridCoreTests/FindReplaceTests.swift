@@ -59,4 +59,34 @@ final class FindReplaceTests: XCTestCase {
     XCTAssertFalse(FindReplace.matches("(ab", query: "(ab", options: regex))
     XCTAssertFalse(FindReplace.patternIsInvalid("(ab", plain))
   }
+
+  /// A number shown rounded is changed where it is stored, so the digits not shown are kept
+  /// (round two, R1). Dates and percents still change what they show.
+  func testAPlainAmountKeepsItsHiddenDigits() {
+    XCTAssertEqual(
+      FindReplace.newEntry(
+        raw: "3.14159", display: "3.14", query: "3", replacement: "4", options: plain,
+        plainAmount: true),
+      "4.14159")
+    XCTAssertEqual(
+      FindReplace.newEntry(
+        raw: "1250", display: "$1,250.00", query: "1,250", replacement: "1,500", options: plain,
+        plainAmount: true),
+      "$1,500.00")
+    XCTAssertEqual(
+      FindReplace.newEntry(
+        raw: "46329", display: "11/3/2026", query: "3", replacement: "4", options: plain,
+        plainAmount: false),
+      "11/4/2026")
+    var twoPlaces = CellFormat()
+    twoPlaces.numberFormat = .number
+    twoPlaces.decimalPlaces = 2
+    XCTAssertTrue(twoPlaces.showsPlainAmount)
+    var date = CellFormat()
+    date.formatCode = "m/d/yyyy"
+    XCTAssertFalse(date.showsPlainAmount)
+    var percent = CellFormat()
+    percent.numberFormat = .percent
+    XCTAssertFalse(percent.showsPlainAmount)
+  }
 }

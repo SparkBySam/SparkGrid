@@ -23,6 +23,22 @@ extension WorkbookDocument {
     updateLayout("Clear Print Area", undoManager) { $0.printArea = nil }
   }
 
+  /// Rows printed at the top of every page, as the Mac's File > Print Area > Repeat Rows (P2).
+  var printTitleRows: ClosedRange<Int>? { activeSheet.fileExtras.printTitleRows }
+
+  func setRowsToRepeat(_ range: CellRange, undoManager: UndoManager?) {
+    let n = range.normalized
+    let name = activeSheet.name
+    updateLayout(String(localized: "Set Rows to Repeat"), undoManager) {
+      $0.setPrintTitleRows(n.minRow...n.maxRow, sheetName: name)
+    }
+  }
+
+  func clearRowsToRepeat(undoManager: UndoManager?) {
+    let name = activeSheet.name
+    updateLayout("Clear Rows to Repeat", undoManager) { $0.setPrintTitleRows(nil, sheetName: name) }
+  }
+
   /// The row and column a new page would start at: above and left of the selection, only above
   /// whole rows and only left of whole columns. Row 1 and column A start the first page already.
   private func pageBreakTargets(_ range: CellRange) -> (row: Int?, column: Int?) {

@@ -35,17 +35,16 @@ struct SparklinesView: View {
           .pickerStyle(.segmented)
         } footer: {
           Text(
-            "Line follows the numbers' rise and fall. Column shows each number as a bar, "
-              + "negatives below the line. Win/Loss shows only whether each number is above or "
-              + "below zero.")
+            "Line follows the numbers' rise and fall. Column shows each number as a bar, negatives below the line. Win/Loss shows only whether each number is above or below zero."
+          )
         }
         Section {
           LabeledContent("Data") { field("B2:M5", text: $dataText) }
           LabeledContent("Put In") { field("N2:N5", text: $locationText) }
         } footer: {
           Text(
-            "One sparkline for each row or column of the data. Data on another sheet: "
-              + "'Sheet 2'!B2:M5.")
+            "One sparkline for each row or column of the data. Data on another sheet: 'Sheet 2'!B2:M5."
+          )
         }
         Section {
           ColorPicker("Color", selection: $color, supportsOpacity: false)

@@ -12,14 +12,18 @@ struct DataValidationSheet: View {
   private let hadRule: Bool
 
   private static let kinds: [(DataValidationRule.Kind, String)] = [
-    (.whole, "Whole number"), (.decimal, "Decimal"), (.date, "Date"), (.time, "Time"),
-    (.textLength, "Text length"), (.custom, "Custom formula"),
+    (.whole, String(localized: "Whole number")), (.decimal, String(localized: "Decimal")),
+    (.date, String(localized: "Date")), (.time, String(localized: "Time")),
+    (.textLength, String(localized: "Text length")), (.custom, String(localized: "Custom formula")),
   ]
   private static let comparisons: [(DataValidationRule.Comparison, String)] = [
-    (.between, "between"), (.notBetween, "not between"), (.equal, "equal to"),
-    (.notEqual, "not equal to"), (.greaterThan, "greater than"), (.lessThan, "less than"),
-    (.greaterThanOrEqual, "greater than or equal to"),
-    (.lessThanOrEqual, "less than or equal to"),
+    (.between, String(localized: "between")), (.notBetween, String(localized: "not between")),
+    (.equal, String(localized: "equal to")),
+    (.notEqual, String(localized: "not equal to")),
+    (.greaterThan, String(localized: "greater than")),
+    (.lessThan, String(localized: "less than")),
+    (.greaterThanOrEqual, String(localized: "greater than or equal to")),
+    (.lessThanOrEqual, String(localized: "less than or equal to")),
   ]
 
   init(viewModel: SpreadsheetViewModel, onDismiss: @escaping () -> Void) {
@@ -87,7 +91,8 @@ struct DataValidationSheet: View {
               ? "Formula" : (parts.comparison.takesTwo ? "Minimum" : "Value")
           ) {
             TextField(
-              parts.kind == .custom ? "=COUNTIF($A:$A,A1)=1" : valueHint, text: $parts.formula1
+              parts.kind == .custom ? "=COUNTIF($A:$A,A1)=1" : valueHint.localized,
+              text: $parts.formula1
             )
             .textFieldStyle(.roundedBorder)
             .frame(width: 190)
@@ -95,7 +100,7 @@ struct DataValidationSheet: View {
           if parts.kind != .custom, parts.comparison.takesTwo {
             SparkDialogDivider()
             SparkDialogRow(label: "Maximum") {
-              TextField(valueHint, text: $parts.formula2)
+              TextField(valueHint.localized, text: $parts.formula2)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 190)
             }
@@ -136,14 +141,18 @@ struct DataValidationSheet: View {
             SparkDialogRow(label: "Alert") {
               SparkSegmentedPicker(
                 selection: $parts.alertStyle,
-                options: [(.stop, "Stop"), (.warning, "Warning"), (.information, "Info")],
+                options: [
+                  (.stop, String(localized: "Stop")), (.warning, String(localized: "Warning")),
+                  (.information, String(localized: "Info")),
+                ],
                 equalWidths: true
               )
               .frame(width: 190)
               SparkInfoButton(
                 title: "Alert styles",
-                text: "Stop refuses an entry that breaks the rule. Warning asks whether to keep "
-                  + "it anyway. Info says it breaks the rule and keeps it unless you cancel.")
+                text:
+                  "Stop refuses an entry that breaks the rule. Warning asks whether to keep it anyway. Info says it breaks the rule and keeps it unless you cancel."
+              )
             }
             SparkDialogDivider()
             SparkDialogRow(label: "Title") {
@@ -158,8 +167,7 @@ struct DataValidationSheet: View {
           }
         }
         Text(
-          "Stop refuses the entry, Warning asks whether to keep it, Info tells and keeps it. "
-            + "For a list of choices, use Data › Dropdown List."
+          "Stop refuses the entry, Warning asks whether to keep it, Info tells and keeps it. For a list of choices, use Data › Dropdown List."
         )
         .font(.system(size: 11))
         .foregroundStyle(SparkStyle.secondaryLabel)

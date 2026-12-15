@@ -311,12 +311,19 @@ private struct RemovedExtrasBanner: View {
     let list: String
     switch names.count {
     case 1: list = names[0]
-    case 2: list = "\(names[0]) and \(names[1])"
-    default: list = names.dropLast().joined(separator: ", ") + ", and " + (names.last ?? "")
+    case 2: list = String(localized: "\(names[0]) and \(names[1])")
+    default:
+      list = String(
+        localized: "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")")
     }
     var text =
-      "Another app saved this file after Spark Grid did and removed its \(list). Your data is all still here."
-    if removed.contains(.locks) { text += " Ranges that were locked are unlocked now." }
+      String(
+        localized:
+          "Another app saved this file after Spark Grid did and removed its \(list). Your data is all still here."
+      )
+    if removed.contains(.locks) {
+      text += String(localized: " Ranges that were locked are unlocked now.")
+    }
     return text
   }
 

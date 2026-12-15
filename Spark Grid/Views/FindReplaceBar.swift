@@ -146,8 +146,8 @@ struct FindReplaceBar: View {
   }
 
   private var matchLabel: String {
-    if viewModel.findPatternIsInvalid { return "Unfinished pattern" }
-    guard !viewModel.findMatches.isEmpty else { return "No matches" }
+    if viewModel.findPatternIsInvalid { return String(localized: "Unfinished pattern") }
+    guard !viewModel.findMatches.isEmpty else { return String(localized: "No matches") }
     let index = viewModel.findMatchIndex + 1
     return "\(index) of \(viewModel.findMatches.count)"
   }

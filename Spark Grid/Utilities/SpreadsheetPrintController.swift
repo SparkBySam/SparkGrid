@@ -17,6 +17,8 @@ final class SpreadsheetPrintNSView: NSView {
   let columnWidths: [CGFloat]
   let rowYs: [CGFloat]
   let rowHeights: [CGFloat]
+  /// Charts and pictures, drawn over the cells.
+  let drawings: [SpreadsheetPrintDrawing]
 
   static let headerWidth: CGFloat = 28
   static let headerHeight: CGFloat = 20
@@ -33,9 +35,11 @@ final class SpreadsheetPrintNSView: NSView {
     showHeadings: Bool = true,
     previewRowCap: Int? = nil,
     workbook: Workbook? = nil,
-    hiddenRows: Set<Int> = []
+    hiddenRows: Set<Int> = [],
+    drawings: [SpreadsheetPrintDrawing] = []
   ) {
     self.sheet = sheet
+    self.drawings = drawings
     let engine = FormulaEngine()
     if let workbook {
       var wb = workbook
@@ -153,6 +157,7 @@ final class SpreadsheetPrintNSView: NSView {
     // Fills and in-cell text first, then overflow so a later fill cannot cover spilled text.
     drawSheetCells(overflowPass: false, in: dirtyRect)
     drawSheetCells(overflowPass: true, in: dirtyRect)
+    drawDrawings(in: dirtyRect)
 
     guard showHeadings else { return }
     let corner = NSRect(x: 0, y: 0, width: headerWidth, height: headerHeight)
@@ -212,6 +217,51 @@ final class SpreadsheetPrintNSView: NSView {
         font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular),
         color: headerText
       )
+    }
+  }
+
+  /// Left edge of `col`, also for a column before or after the printed ones, where a chart
+  /// that starts outside the range is anchored.
+  private func xPosition(forColumn col: Int) -> CGFloat {
+    let metrics = SpreadsheetPrintDrawing.SheetMetrics(sheet: sheet)
+    let index = col - normalized.minCol
+    if columnXs.indices.contains(index) { return columnXs[index] }
+    if index < 0 { return headerWidth - metrics.span(fromColumn: col, to: normalized.minCol) }
+    let end = (columnXs.last ?? headerWidth) + (columnWidths.last ?? 0)
+    return end + metrics.span(fromColumn: normalized.maxCol + 1, to: col)
+  }
+
+  private func yPosition(forRow row: Int) -> CGFloat {
+    let metrics = SpreadsheetPrintDrawing.SheetMetrics(sheet: sheet)
+    let index = row - normalized.minRow
+    if rowYs.indices.contains(index) { return rowYs[index] }
+    if index < 0 { return headerHeight - metrics.span(fromRow: row, to: normalized.minRow) }
+    let end = (rowYs.last ?? headerHeight) + (rowHeights.last ?? 0)
+    return end + metrics.span(fromRow: maxRow + 1, to: row)
+  }
+
+  /// Where a drawing lands in this view, before clipping to the cells.
+  func rect(for drawing: SpreadsheetPrintDrawing) -> NSRect {
+    NSRect(
+      x: xPosition(forColumn: drawing.anchorCol) + drawing.offset.width,
+      y: yPosition(forRow: drawing.anchorRow) + drawing.offset.height,
+      width: drawing.size.width, height: drawing.size.height)
+  }
+
+  private func drawDrawings(in dirtyRect: NSRect) {
+    guard !drawings.isEmpty else { return }
+    let cells = NSRect(
+      x: headerWidth, y: headerHeight, width: bounds.width - headerWidth,
+      height: bounds.height - headerHeight)
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSBezierPath(rect: cells.intersection(dirtyRect)).addClip()
+    for drawing in drawings {
+      let rect = rect(for: drawing)
+      guard rect.intersects(cells), rect.intersects(dirtyRect) else { continue }
+      drawing.image.draw(
+        in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+        hints: nil)
     }
   }
 
@@ -291,7 +341,10 @@ final class SpreadsheetPrintNSView: NSView {
     _ cell: Cell, at address: CellAddress, in rect: NSRect, overflowPass: Bool
   ) {
     let paintFormat = resolvedFormat(at: address, cell: cell)
-    let format = paintFormat ?? CellFormat()
+    let value = formulaEngine.sheetDisplayValue(at: address, sheet: sheet, cell: cell)
+    // Numbers print on the right and errors in the middle, as the grid draws them.
+    let format = CellFormatRenderer.resolvingGeneralAlignment(
+      paintFormat ?? CellFormat(), for: value, keptAsText: cell.isText ?? false)
     if !overflowPass, let fill = CellFormatRenderer.fillColor(for: paintFormat) {
       fill.setFill()
       rect.fill()
@@ -302,8 +355,7 @@ final class SpreadsheetPrintNSView: NSView {
       // A General number prints rounded to fit its column, as the grid shows it.
       let text = CellFormatRenderer.fittedGeneralNumber(
         formulaEngine.displayString(at: address, sheet: sheet, format: cell.format),
-        value: formulaEngine.sheetDisplayValue(at: address, sheet: sheet, cell: cell),
-        format: format, textWidth: textRect.width)
+        value: value, format: format, textWidth: textRect.width)
       if textRect.width > 1, textRect.height > 1, !text.isEmpty {
         let clip =
           overflowPass
@@ -315,7 +367,7 @@ final class SpreadsheetPrintNSView: NSView {
         CellFormatRenderer.drawText(
           text,
           in: textRect,
-          format: paintFormat,
+          format: format,
           onLightBackground: true
         )
         NSGraphicsContext.restoreGraphicsState()
@@ -578,7 +630,8 @@ final class SpreadsheetPrintBookView: NSView {
         showGridlines: options.showGridlines,
         showHeadings: options.showHeadings,
         workbook: workbook,
-        hiddenRows: page.hiddenRows
+        hiddenRows: page.hiddenRows,
+        drawings: page.drawings
       )
       return SpreadsheetPrintPaginatedView(
         gridView: grid, options: options, sheetName: page.sheet.name)
@@ -645,7 +698,7 @@ enum SpreadsheetPrintController {
       window.map {
         ($0.title.replacingOccurrences(of: " — Edited", with: "") as NSString)
           .deletingPathExtension
-      } ?? "Untitled"
+      } ?? String(localized: "Untitled")
     let options = SpreadsheetPrintOptions.default(for: viewModel, documentTitle: documentTitle)
     let rootView = SpreadsheetPrintSetupView(
       viewModel: viewModel,
@@ -698,10 +751,10 @@ enum SpreadsheetPrintController {
     let pages = options.pages(for: viewModel)
     guard !pages.isEmpty else {
       let alert = NSAlert()
-      alert.messageText = "Nothing to Print"
-      alert.informativeText = "There is no content in the selected print range."
+      alert.messageText = String(localized: "Nothing to Print")
+      alert.informativeText = String(localized: "There is no content in the selected print range.")
       alert.alertStyle = .informational
-      alert.addButton(withTitle: "OK")
+      alert.addButton(withTitle: String(localized: "OK"))
       alert.runModal()
       return
     }
@@ -756,7 +809,7 @@ enum SpreadsheetPrintController {
     viewModel.commitEditIfNeeded()
     let pages = options.pages(for: viewModel)
     let panel = NSSavePanel()
-    panel.title = "Export as PDF"
+    panel.title = String(localized: "Export as PDF")
     panel.allowedContentTypes = [.pdf]
     panel.canCreateDirectories = true
     panel.nameFieldStringValue = options.documentTitle + ".pdf"
@@ -767,10 +820,10 @@ enum SpreadsheetPrintController {
         try result.data.write(to: url, options: .atomic)
       } catch {
         let alert = NSAlert()
-        alert.messageText = "Can’t Export PDF"
+        alert.messageText = String(localized: "Can’t Export PDF")
         alert.informativeText = error.localizedDescription
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "OK"))
         alert.runModal()
       }
     }
@@ -789,7 +842,7 @@ enum SpreadsheetPrintController {
   ) -> String {
     switch options.scope {
     case .workbook:
-      return viewModel.workbook.activeSheet.name + " and more"
+      return String(localized: "\(viewModel.workbook.activeSheet.name) and more")
     default:
       return viewModel.activeSheet.name
     }

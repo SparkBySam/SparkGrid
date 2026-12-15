@@ -32,6 +32,17 @@ public enum ChartPreviewSeries {
     public let header: String
     public let numericCount: Int
     public let textCount: Int
+    /// How many of the numbers are shown as dates.
+    public let dateCount: Int
+
+    public init(column: Int, header: String, numericCount: Int, textCount: Int, dateCount: Int = 0)
+    {
+      self.column = column
+      self.header = header
+      self.numericCount = numericCount
+      self.textCount = textCount
+      self.dateCount = dateCount
+    }
 
     public var id: Int { column }
 
@@ -43,6 +54,8 @@ public enum ChartPreviewSeries {
 
     public var isMostlyNumeric: Bool { numericCount > textCount && numericCount > 0 }
     public var isMostlyText: Bool { textCount >= numericCount && textCount > 0 }
+    /// Mostly dates: a time axis, not an amount to plot.
+    public var isMostlyDates: Bool { isMostlyNumeric && dateCount * 2 > numericCount }
   }
 
   public struct Suggestion: Equatable {
@@ -90,52 +103,66 @@ public enum ChartPreviewSeries {
     return points(for: chart, labelFor: labelFor, numberFor: numberFor).points
   }
 
+  /// `isDate` says whether a cell shows its number as a date (`CellFormat.showsDate`).
   public static func columnOptions(
     in range: CellRange,
     labelFor: (CellAddress) -> String,
-    numberFor: (CellAddress) -> Double?
+    numberFor: (CellAddress) -> Double?,
+    isDate: (CellAddress) -> Bool = { _ in false }
   ) -> [ColumnOption] {
     let n = range.normalized
     let headerRow = n.minRow
-    let dataRows = Array((n.minRow + 1)...n.maxRow)
-    let sampleRows = dataRows.isEmpty ? [n.minRow] : dataRows
+    // A one-row range has no rows under its header; that row is the sample then. (A closed
+    // range from the next row would have trapped.)
+    let sampleRows = n.maxRow > n.minRow ? Array((n.minRow + 1)...n.maxRow) : [n.minRow]
     return (n.minCol...n.maxCol).map { col in
       let header = labelFor(CellAddress(row: headerRow, col: col)).trimmingCharacters(
         in: .whitespacesAndNewlines)
       var numeric = 0
       var text = 0
+      var dates = 0
       for row in sampleRows {
         let address = CellAddress(row: row, col: col)
         let label = labelFor(address).trimmingCharacters(in: .whitespacesAndNewlines)
         if numberFor(address) != nil {
           numeric += 1
+          if isDate(address) { dates += 1 }
         } else if !label.isEmpty {
           text += 1
         }
       }
-      return ColumnOption(column: col, header: header, numericCount: numeric, textCount: text)
+      return ColumnOption(
+        column: col, header: header, numericCount: numeric, textCount: text, dateCount: dates)
     }
   }
 
+  /// The columns a new chart starts with. Labels: the first text column, else the first column
+  /// of dates. Values: the first column of numbers that are not dates (a Date column plotted as
+  /// 45,000-ish serials was the 1.10 bug hunt's chart finding), else any column of numbers.
   public static func suggest(
     in range: CellRange,
     labelFor: (CellAddress) -> String,
-    numberFor: (CellAddress) -> Double?
+    numberFor: (CellAddress) -> Double?,
+    isDate: (CellAddress) -> Bool = { _ in false }
   ) -> Suggestion {
     let n = range.normalized
-    let options = columnOptions(in: range, labelFor: labelFor, numberFor: numberFor)
+    let options = columnOptions(
+      in: range, labelFor: labelFor, numberFor: numberFor, isDate: isDate)
     let hasHeader = detectHeaderRow(
       in: range, options: options, labelFor: labelFor, numberFor: numberFor)
 
     let textCols = options.filter(\.isMostlyText)
     let numericCols = options.filter(\.isMostlyNumeric)
+    let amountCols = numericCols.filter { !$0.isMostlyDates }
 
     let category =
       textCols.first?.column
+      ?? options.first(where: \.isMostlyDates)?.column
       ?? options.first(where: { !$0.isMostlyNumeric })?.column
       ?? n.minCol
 
-    if let value = numericCols.first(where: { $0.column != category })?.column
+    if let value = amountCols.first(where: { $0.column != category })?.column
+      ?? numericCols.first(where: { $0.column != category })?.column
       ?? numericCols.first?.column
     {
       return Suggestion(

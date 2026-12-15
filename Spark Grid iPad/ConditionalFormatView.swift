@@ -90,7 +90,9 @@ private struct RulePreview: View {
       switch rule.predicate {
       case .colorScale(let stops):
         LinearGradient(
-          colors: stops.map { Color(red: $0.color.red, green: $0.color.green, blue: $0.color.blue) },
+          colors: stops.map {
+            Color(red: $0.color.red, green: $0.color.green, blue: $0.color.blue)
+          },
           startPoint: .leading, endPoint: .trailing)
       case .dataBar(let bar):
         HStack(spacing: 0) {
@@ -140,9 +142,15 @@ private struct RuleEditor: View {
   }
 
   enum Look: String, CaseIterable, Identifiable {
-    case red = "Light Red Fill", yellow = "Yellow Fill", green = "Green Fill"
-    case blue = "Blue Fill", orange = "Orange Fill", purple = "Purple Fill", gray = "Gray Fill"
-    case redText = "Red Text", boldText = "Bold"
+    case red = "Light Red Fill"
+    case yellow = "Yellow Fill"
+    case green = "Green Fill"
+    case blue = "Blue Fill"
+    case orange = "Orange Fill"
+    case purple = "Purple Fill"
+    case gray = "Gray Fill"
+    case redText = "Red Text"
+    case boldText = "Bold"
     var id: String { rawValue }
     var style: ConditionalFormatStyle {
       switch self {
@@ -176,7 +184,8 @@ private struct RuleEditor: View {
       case .greenYellowRed:
         return [
           .init(type: .min, value: nil, color: green),
-          .init(type: .percentile, value: 50, color: yellow), .init(type: .max, value: nil, color: red),
+          .init(type: .percentile, value: 50, color: yellow),
+          .init(type: .max, value: nil, color: red),
         ]
       case .redYellowGreen:
         return [
@@ -185,9 +194,13 @@ private struct RuleEditor: View {
           .init(type: .max, value: nil, color: green),
         ]
       case .whiteGreen:
-        return [.init(type: .min, value: nil, color: white), .init(type: .max, value: nil, color: green)]
+        return [
+          .init(type: .min, value: nil, color: white), .init(type: .max, value: nil, color: green),
+        ]
       case .whiteBlue:
-        return [.init(type: .min, value: nil, color: white), .init(type: .max, value: nil, color: blue)]
+        return [
+          .init(type: .min, value: nil, color: white), .init(type: .max, value: nil, color: blue),
+        ]
       }
     }
   }
@@ -230,14 +243,16 @@ private struct RuleEditor: View {
     Form {
       Section("Format Cells When") {
         Picker("Rule", selection: $kind) {
-          ForEach(Kind.allCases) { Text($0.rawValue).tag($0) }
+          ForEach(Kind.allCases) { Text($0.localizedName).tag($0) }
         }
         if kind.needsFirst {
           TextField(
             kind == .textContains ? "Text" : kind == .formula ? "=A1>100" : "Value",
             text: $first
           )
-          .keyboardType(kind == .textContains || kind == .formula ? .default : .numbersAndPunctuation)
+          .keyboardType(
+            kind == .textContains || kind == .formula ? .default : .numbersAndPunctuation
+          )
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
         }
@@ -249,7 +264,7 @@ private struct RuleEditor: View {
         switch kind {
         case .colorScale:
           Picker("Colors", selection: $scale) {
-            ForEach(Scale.allCases) { Text($0.rawValue).tag($0) }
+            ForEach(Scale.allCases) { Text($0.localizedName).tag($0) }
           }
         case .dataBar:
           Picker("Bar", selection: $barGreen) {
@@ -263,7 +278,7 @@ private struct RuleEditor: View {
           }
         default:
           Picker("Look", selection: $look) {
-            ForEach(Look.allCases) { Text($0.rawValue).tag($0) }
+            ForEach(Look.allCases) { Text($0.localizedName).tag($0) }
           }
         }
       }
@@ -271,8 +286,9 @@ private struct RuleEditor: View {
         Text(
           kind == .formula
             ? "Write the formula for the top left cell of \(range.a1Label); it moves with each cell."
-            : "Applies to \(range.a1Label).")
-          .font(.footnote).foregroundStyle(.secondary)
+            : "Applies to \(range.a1Label)."
+        )
+        .font(.footnote).foregroundStyle(.secondary)
       }
     }
     .navigationTitle("Add Rule")

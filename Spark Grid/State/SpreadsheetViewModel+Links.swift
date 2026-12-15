@@ -98,7 +98,8 @@ extension SpreadsheetViewModel {
       }
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName(editing ? "Edit Link" : "Insert Link")
+    undoManager?.setActionName(
+      editing ? String(localized: "Edit Link") : String(localized: "Insert Link"))
     syncEditTextFromSelection()
     notifyGridRefresh()
   }
@@ -125,7 +126,7 @@ extension SpreadsheetViewModel {
       format.underline = false
     }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Remove Link")
+    undoManager?.setActionName(String(localized: "Remove Link"))
     notifyGridRefresh()
   }
 

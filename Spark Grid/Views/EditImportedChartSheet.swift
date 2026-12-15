@@ -14,7 +14,7 @@ struct EditImportedChartSheet: View {
   var body: some View {
     SparkDialog(
       title: "Edit Chart",
-      subtitle: subtitle,
+      subtitle: "\(subtitle)",
       primaryTitle: "Update Chart",
       primaryDisabled: edit == nil || !isValid,
       onCancel: { close() },
@@ -35,8 +35,8 @@ struct EditImportedChartSheet: View {
 
   private var subtitle: String {
     failed
-      ? "A range couldn't be used. Check the ranges in red."
-      : "Changes are saved in the chart itself, so other apps show them too."
+      ? String(localized: "A range couldn't be used. Check the ranges in red.")
+      : String(localized: "Changes are saved in the chart itself, so other apps show them too.")
   }
 
   private func close() {
@@ -278,11 +278,11 @@ struct EditImportedChartSheet: View {
     switch kind {
     case .column: return "Column"
     case .bar: return "Bar"
-    case .line: return "Line"
-    case .area: return "Area"
-    case .pie: return "Pie"
-    case .doughnut: return "Doughnut"
-    case .scatter: return "Scatter"
+    case .line: return String(localized: "Line")
+    case .area: return String(localized: "Area")
+    case .pie: return String(localized: "Pie")
+    case .doughnut: return String(localized: "Doughnut")
+    case .scatter: return String(localized: "Scatter")
     }
   }
 }

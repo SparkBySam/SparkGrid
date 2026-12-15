@@ -6,12 +6,13 @@ import GridCore
 public enum ExcelFormatCode {
   /// Maps a stored format code onto the categories the grid already displays.
   public static func numberFormatKind(for code: String) -> NumberFormatKind {
-    let custom = withoutQuotedLiterals(code).trimmingCharacters(in: .whitespacesAndNewlines)
+    let custom = withoutLocaleTags(withoutQuotedLiterals(code))
+      .trimmingCharacters(in: .whitespacesAndNewlines)
     if custom.isEmpty || custom == "general" || custom == "@" { return .general }
     if custom.contains("%") { return .percent }
     if custom.contains("$") || custom.contains("¥") || custom.contains("€") || custom.contains("£")
       || custom.contains("₩") || custom.contains("₹") || custom.contains("₽")
-      || custom.contains("[$")
+      || custom.contains("[$") || CurrencyChoice.detect(in: code) != nil
     {
       return .currency
     }
@@ -27,8 +28,11 @@ public enum ExcelFormatCode {
     return .general
   }
 
-  public static func formatted(_ value: Double, code: String, fractionDigits: Int?) -> String? {
-    switch render(value, code: code, fractionDigits: fractionDigits) {
+  /// What the grid shows: the region's marks (`NumberMarks.display`) unless `marks` says otherwise.
+  public static func formatted(
+    _ value: Double, code: String, fractionDigits: Int?, marks: NumberMarks? = nil
+  ) -> String? {
+    switch render(value, code: code, fractionDigits: fractionDigits, marks: marks ?? .display) {
     case .text(let text): return text
     case .general, .invalid: return nil
     }
@@ -189,6 +193,38 @@ public enum ExcelFormatCode {
   }
 
   /// Lowercased code with quoted literals and escaped characters removed.
+  /// The symbol in a `[$…]` tag, from what is inside the brackets: `€` for `$€-40C`, `CHF` for
+  /// `$CHF`, and nothing for a language tag with no symbol, `$-409`. Excel writes those on many
+  /// date formats (`[$-409]m/d/yyyy`); the language code showed in front of the date, as
+  /// `40912/11/2026`, and the cell counted as money.
+  public static func localeTagSymbol(_ inside: String) -> String {
+    guard inside.hasPrefix("$") else { return "" }
+    let rest = inside.dropFirst()
+    return String(
+      rest.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).first ?? rest)
+  }
+
+  /// `code` (already lowercased) without its `[$-409]` language tags, which hold no symbol.
+  private static func withoutLocaleTags(_ code: String) -> String {
+    var result = ""
+    let chars = Array(code)
+    var index = 0
+    while index < chars.count {
+      if chars[index] == "[", index + 1 < chars.count, chars[index + 1] == "$" {
+        var end = index + 1
+        while end < chars.count, chars[end] != "]" { end += 1 }
+        let inside = String(chars[(index + 1)..<min(end, chars.count)])
+        if localeTagSymbol(inside).isEmpty {
+          index = end + 1
+          continue
+        }
+      }
+      result.append(chars[index])
+      index += 1
+    }
+    return result
+  }
+
   private static func withoutQuotedLiterals(_ section: String) -> String {
     var result = ""
     var quoted = false
@@ -350,11 +386,8 @@ public enum ExcelFormatCode {
         }
         if index < chars.count { index += 1 }
         if inner.hasPrefix("$") {
-          let symbolSource = inner.dropFirst()
-          let symbol =
-            symbolSource.split(separator: "-", maxSplits: 1).first.map(String.init)
-            ?? String(symbolSource)
-          appendLiteral(symbol)
+          let symbol = localeTagSymbol(inner)
+          if !symbol.isEmpty { appendLiteral(symbol) }
         }
         continue
       }

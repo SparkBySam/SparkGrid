@@ -88,12 +88,16 @@ extension SpreadsheetViewModel {
 
   func bringSelectedImageToFront() {
     guard let id = selectedImageID else { return }
-    reorderImage(id: id, toFront: true, recordUndo: true, actionName: "Bring Picture to Front")
+    reorderImage(
+      id: id, toFront: true, recordUndo: true,
+      actionName: String(localized: "Bring Picture to Front"))
   }
 
   func sendSelectedImageToBack() {
     guard let id = selectedImageID else { return }
-    reorderImage(id: id, toFront: false, recordUndo: true, actionName: "Send Picture to Back")
+    reorderImage(
+      id: id, toFront: false, recordUndo: true,
+      actionName: String(localized: "Send Picture to Back"))
   }
 
   private func reorderImage(
@@ -183,7 +187,7 @@ extension SpreadsheetViewModel {
     undoManager?.registerUndo(withTarget: self) { target in
       target.applyImages(before, undoBefore: sheet.images, actionName: "Delete Picture")
     }
-    undoManager?.setActionName("Delete Picture")
+    undoManager?.setActionName(String(localized: "Delete Picture"))
     notifyGridRefresh()
   }
 
@@ -201,7 +205,7 @@ extension SpreadsheetViewModel {
     undoManager?.registerUndo(withTarget: self) { target in
       target.applyImages(undoBefore, undoBefore: images, actionName: actionName)
     }
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
     notifyGridRefresh()
   }
 }

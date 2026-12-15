@@ -60,10 +60,9 @@ struct SparklinesSheet: View {
             equalWidths: true)
           SparkInfoButton(
             title: "Sparkline types",
-            text: "Line follows the numbers' rise and fall. Column shows each number as a bar, "
-              + "negatives below the line. Win/Loss shows only whether each number is above zero "
-              + "(up) or below (down), for results such as wins and losses or month-on-month "
-              + "change.")
+            text:
+              "Line follows the numbers' rise and fall. Column shows each number as a bar, negatives below the line. Win/Loss shows only whether each number is above zero (up) or below (down), for results such as wins and losses or month-on-month change."
+          )
         }
         SparkDialogGroup {
           SparkDialogRow(label: "Data") {

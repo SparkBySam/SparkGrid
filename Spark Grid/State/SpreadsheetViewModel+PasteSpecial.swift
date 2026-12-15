@@ -76,7 +76,7 @@ extension SpreadsheetViewModel {
     pasteText(grid, actionName: "Paste Transposed")
     applyCopiedFormats(formats, actionName: nil)
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Paste Transposed")
+    undoManager?.setActionName(String(localized: "Paste Transposed"))
   }
 
   /// Puts each copied cell's format on the cell at the same offset from `origin`. A selection

@@ -167,7 +167,7 @@ extension SpreadsheetViewModel {
     let sheetID = activeSheet.id
     applyFileExtras(after, sheetID: sheetID)
     registerFileExtrasUndo(before: before, after: after, sheetID: sheetID)
-    undoManager?.setActionName(actionName)
+    undoManager?.setActionName(actionName.localized)
   }
 
   private func registerFileExtrasUndo(

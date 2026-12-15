@@ -47,10 +47,14 @@ struct GoalSeekSheet: View {
         if let outcome {
           Text(
             outcome.found
-              ? "Found it: \(changingCell.uppercased()) = \(Self.shown(outcome.input)) gives "
-                + "\(Self.shown(outcome.result))."
-              : "No exact answer. The closest: \(changingCell.uppercased()) = "
-                + "\(Self.shown(outcome.input)) gives \(Self.shown(outcome.result))."
+              ? String(
+                localized:
+                  "Found it: \(changingCell.uppercased()) = \(Self.shown(outcome.input)) gives \(Self.shown(outcome.result))."
+              )
+              : String(
+                localized:
+                  "No exact answer. The closest: \(changingCell.uppercased()) = \(Self.shown(outcome.input)) gives \(Self.shown(outcome.result))."
+              )
           )
           .font(.system(size: 12))
           .foregroundStyle(SparkStyle.label)
@@ -66,7 +70,8 @@ struct GoalSeekSheet: View {
     .onChange(of: changingCell) { _, _ in outcome = nil }
   }
 
-  private func row(_ label: String, text: Binding<String>, prompt: String) -> some View {
+  private func row(_ label: LocalizedStringKey, text: Binding<String>, prompt: String) -> some View
+  {
     SparkDialogRow(label: label) {
       TextField(prompt, text: text)
         .textFieldStyle(.roundedBorder)
@@ -106,7 +111,7 @@ struct GoalSeekSheet: View {
       let input = try? WorkbookShortcuts.locate(changingCell, in: book),
       let value = Double(goal.trimmingCharacters(in: .whitespaces))
     else {
-      message = "Give cells such as B5 or Sheet2!B5, and a number to reach."
+      message = String(localized: "Give cells such as B5 or Sheet2!B5, and a number to reach.")
       return
     }
     working = true
@@ -127,11 +132,13 @@ struct GoalSeekSheet: View {
     switch result {
     case .success(let found): outcome = found
     case .failure(.setCellHasNoFormula):
-      message = "\(setCell.uppercased()) needs a formula that depends on the cell to change."
+      message = String(
+        localized: "\(setCell.uppercased()) needs a formula that depends on the cell to change.")
     case .failure(.changingCellHasFormula):
-      message = "\(changingCell.uppercased()) holds a formula; pick a cell with a number in it."
+      message = String(
+        localized: "\(changingCell.uppercased()) holds a formula; pick a cell with a number in it.")
     case .failure(.notANumber):
-      message = "The formula doesn't give a number. Check the cells."
+      message = String(localized: "The formula doesn't give a number. Check the cells.")
     }
   }
 }

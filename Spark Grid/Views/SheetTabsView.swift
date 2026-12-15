@@ -21,76 +21,98 @@ struct SheetTabsView: View {
       .buttonStyle(.plain)
       .help("Add sheet")
 
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 1) {
-          ForEach(visibleSheets, id: \.element.id) { index, sheet in
-            sheetTab(
-              name: sheet.name, color: sheet.fileExtras.tabColorHex,
-              isActive: index == viewModel.workbook.activeSheetIndex
-            ) {
-              viewModel.selectSheet(at: index)
-            }
-            .background {
-              if dropTargetIndex == index {
-                SparkStyle.accent.opacity(0.22)
-              }
-            }
-            .draggable(Self.dragPrefix + sheet.id.uuidString) {
-              Text(sheet.name)
-                .font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-            }
-            .dropDestination(for: String.self) { items, _ in
-              dropTargetIndex = nil
-              return moveDraggedSheet(items, to: index)
-            } isTargeted: { targeted in
-              if targeted {
-                dropTargetIndex = index
-              } else if dropTargetIndex == index {
-                dropTargetIndex = nil
-              }
-            }
-            .contextMenu {
-              Button("Rename…") {
-                sheetToRename = index
-                renameText = sheet.name
-              }
-              Menu("Tab Color") {
-                ForEach(Self.tabColors, id: \.hex) { choice in
-                  Button {
-                    viewModel.setTabColor(choice.hex, at: index)
-                  } label: {
-                    Label {
-                      Text(choice.name)
-                    } icon: {
-                      Image(nsImage: Self.swatch(choice.hex))
-                    }
+      allSheetsMenu
+
+      ScrollViewReader { proxy in
+        HStack(spacing: 0) {
+          tabArrow("chevron.left", help: "Scroll the sheet tabs left") {
+            scrollTabs(by: -1, proxy: proxy)
+          }
+          tabArrow("chevron.right", help: "Scroll the sheet tabs right") {
+            scrollTabs(by: 1, proxy: proxy)
+          }
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 1) {
+              ForEach(visibleSheets, id: \.element.id) { index, sheet in
+                sheetTab(
+                  name: sheet.name, color: sheet.fileExtras.tabColorHex,
+                  isActive: index == viewModel.workbook.activeSheetIndex
+                ) {
+                  viewModel.selectSheet(at: index)
+                }
+                .background {
+                  if dropTargetIndex == index {
+                    SparkStyle.accent.opacity(0.22)
                   }
                 }
-                Divider()
-                Button("No Color") { viewModel.setTabColor(nil, at: index) }
-                  .disabled(sheet.fileExtras.tabColorHex == nil)
-              }
-              Button("Hide") {
-                viewModel.setSheetHidden(true, at: index)
-              }
-              .disabled(visibleSheets.count <= 1)
-              let hiddenSheets = viewModel.unhideableSheets
-              if !hiddenSheets.isEmpty {
-                Menu("Unhide") {
-                  ForEach(hiddenSheets, id: \.index) { hidden in
-                    Button(hidden.name) {
-                      viewModel.setSheetHidden(false, at: hidden.index)
-                    }
+                .draggable(Self.dragPrefix + sheet.id.uuidString) {
+                  Text(sheet.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                }
+                .dropDestination(for: String.self) { items, _ in
+                  dropTargetIndex = nil
+                  return moveDraggedSheet(items, to: index)
+                } isTargeted: { targeted in
+                  if targeted {
+                    dropTargetIndex = index
+                  } else if dropTargetIndex == index {
+                    dropTargetIndex = nil
                   }
                 }
+                .contextMenu {
+                  Button("Rename…") {
+                    sheetToRename = index
+                    renameText = sheet.name
+                  }
+                  Menu("Tab Color") {
+                    ForEach(Self.tabColors, id: \.hex) { choice in
+                      Button {
+                        viewModel.setTabColor(choice.hex, at: index)
+                      } label: {
+                        Label {
+                          Text(choice.name)
+                        } icon: {
+                          Image(nsImage: Self.swatch(choice.hex))
+                        }
+                      }
+                    }
+                    Divider()
+                    Button("No Color") { viewModel.setTabColor(nil, at: index) }
+                      .disabled(sheet.fileExtras.tabColorHex == nil)
+                  }
+                  Button("Hide") {
+                    viewModel.setSheetHidden(true, at: index)
+                  }
+                  .disabled(visibleSheets.count <= 1)
+                  let hiddenSheets = viewModel.unhideableSheets
+                  if !hiddenSheets.isEmpty {
+                    Menu("Unhide") {
+                      ForEach(hiddenSheets, id: \.index) { hidden in
+                        Button(hidden.name) {
+                          viewModel.setSheetHidden(false, at: hidden.index)
+                        }
+                      }
+                    }
+                  }
+                  Divider()
+                  Button("Delete", role: .destructive) {
+                    viewModel.deleteSheet(at: index)
+                  }
+                  .disabled(visibleSheets.count <= 1)
+                }
+                .id(sheet.id)
               }
-              Divider()
-              Button("Delete", role: .destructive) {
-                viewModel.deleteSheet(at: index)
-              }
-              .disabled(visibleSheets.count <= 1)
+            }
+          }
+          .onChange(of: viewModel.workbook.activeSheetIndex) { _, newIndex in
+            // A sheet chosen from the list, or by keyboard, comes into view.
+            guard viewModel.workbook.sheets.indices.contains(newIndex) else { return }
+            let id = viewModel.workbook.sheets[newIndex].id
+            withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+            if let position = visibleSheets.firstIndex(where: { $0.element.id == id }) {
+              firstShownTab = position
             }
           }
         }
@@ -168,6 +190,67 @@ struct SheetTabsView: View {
     }
   }
 
+  /// The tab the arrows last scrolled to the left edge.
+  @State private var firstShownTab = 0
+
+  /// Every sheet in a list, as in other spreadsheet apps, to jump to one whose tab is out of
+  /// sight (Sam, Dec 9).
+  private var allSheetsMenu: some View {
+    Menu {
+      ForEach(visibleSheets, id: \.element.id) { index, sheet in
+        Toggle(
+          sheet.name,
+          isOn: Binding(
+            get: { index == viewModel.workbook.activeSheetIndex },
+            set: { _ in viewModel.selectSheet(at: index) }))
+      }
+      let hiddenSheets = viewModel.unhideableSheets
+      if !hiddenSheets.isEmpty {
+        Divider()
+        Menu("Unhide") {
+          ForEach(hiddenSheets, id: \.index) { hidden in
+            Button(hidden.name) { viewModel.setSheetHidden(false, at: hidden.index) }
+          }
+        }
+      }
+    } label: {
+      Image(systemName: "line.3.horizontal")
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.secondary)
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .frame(width: 24, height: 24)
+    .fixedSize()
+    .help("All sheets")
+    .accessibilityLabel("All sheets")
+  }
+
+  private func tabArrow(_ symbol: String, help: String, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      Image(systemName: symbol)
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(.secondary)
+        .frame(width: 18, height: 24)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(help.localized)
+    .accessibilityLabel(help.localized)
+  }
+
+  /// Moves the tab strip one tab at a time, as the arrows beside other apps' tabs do.
+  private func scrollTabs(by step: Int, proxy: ScrollViewProxy) {
+    let sheets = visibleSheets
+    guard !sheets.isEmpty else { return }
+    firstShownTab = min(max(firstShownTab + step, 0), sheets.count - 1)
+    withAnimation(.easeOut(duration: 0.15)) {
+      proxy.scrollTo(sheets[firstShownTab].element.id, anchor: .leading)
+    }
+  }
+
   /// Tabs shown. A file can hide sheets; those stay out of the tab bar until unhidden.
   private var visibleSheets: [(offset: Int, element: Sheet)] {
     viewModel.workbook.sheets.enumerated().filter { !$0.element.isHidden }
@@ -195,9 +278,11 @@ struct SheetTabsView: View {
   }
 
   static let tabColors: [(name: String, hex: String)] = [
-    ("Red", "E5484D"), ("Orange", "F08A24"), ("Yellow", "F2C94C"), ("Green", "34A853"),
-    ("Teal", "14B8A6"), ("Blue", "4472C4"), ("Purple", "8B5CF6"), ("Pink", "EC4899"),
-    ("Gray", "8E8E93"),
+    (String(localized: "Red"), "E5484D"), (String(localized: "Orange"), "F08A24"),
+    (String(localized: "Yellow"), "F2C94C"), (String(localized: "Green"), "34A853"),
+    (String(localized: "Teal"), "14B8A6"), (String(localized: "Blue"), "4472C4"),
+    (String(localized: "Purple"), "8B5CF6"), (String(localized: "Pink"), "EC4899"),
+    (String(localized: "Gray"), "8E8E93"),
   ]
 
   /// A small round chip for the menu. Menus draw images, not SwiftUI shapes.

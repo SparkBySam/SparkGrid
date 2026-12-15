@@ -63,4 +63,20 @@ final class PreviewPresentationTests: XCTestCase {
     XCTAssertTrue(preview.hasUncalculatedFormulas)
     XCTAssertEqual(preview.text(sheet: 0, at: CellAddress(row: 0, col: 0)), "")
   }
+
+  /// The iPad's file pictures showed a bank export's -45.10 and 1,234.56 as typed; the sheet
+  /// shows -45.1 and 1234.56 (1.10 bug hunt round two, Dec 8).
+  func testTypedNumbersShowAsTheGridShowsThem() {
+    let csv = "Amount,ZIP,Note\n-45.10,02139,x\n\"1,234.56\",$5.00,1.50\n"
+    let preview = PreviewPresentation.make(
+      Workbook(sheets: [Sheet(name: "S", cells: CSVCodec.importCSV(csv))]))
+    XCTAssertEqual(preview.text(sheet: 0, at: address("A2")), "-45.1")
+    XCTAssertEqual(preview.text(sheet: 0, at: address("A3")), "1234.56")
+    XCTAssertEqual(preview.text(sheet: 0, at: address("B2")), "02139")
+    XCTAssertEqual(preview.text(sheet: 0, at: address("B3")), "$5.00")
+    XCTAssertEqual(preview.text(sheet: 0, at: address("C3")), "1.5")
+    XCTAssertEqual(preview.generalNumber(sheet: 0, at: address("A3")), 1234.56)
+    XCTAssertEqual(preview.style(sheet: 0, at: address("A3"), darkMode: false).alignment, .right)
+    XCTAssertEqual(preview.style(sheet: 0, at: address("B2"), darkMode: false).alignment, .left)
+  }
 }

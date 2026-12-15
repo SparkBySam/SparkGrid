@@ -91,6 +91,8 @@ struct SpreadsheetPrintPage: Equatable {
   var title: String?
   /// Filter-hidden rows to collapse when printing (matches on-screen view).
   var hiddenRows: Set<Int> = []
+  /// Charts and pictures on the sheet, drawn over the cells they sit on.
+  var drawings: [SpreadsheetPrintDrawing] = []
 }
 
 struct SpreadsheetPrintOptions: Equatable {
@@ -110,9 +112,11 @@ struct SpreadsheetPrintOptions: Equatable {
   var repeatFrozenColumns: Bool
 
   /// Document title used for headers/footers (file name without extension when available).
-  var documentTitle: String = "Untitled"
+  var documentTitle: String = String(localized: "Untitled")
 
-  static func `default`(for viewModel: SpreadsheetViewModel, documentTitle: String = "Untitled")
+  static func `default`(
+    for viewModel: SpreadsheetViewModel, documentTitle: String = String(localized: "Untitled")
+  )
     -> SpreadsheetPrintOptions
   {
     SpreadsheetPrintOptions(
@@ -126,14 +130,90 @@ struct SpreadsheetPrintOptions: Equatable {
       horizontalAlign: .left,
       verticalAlign: .top,
       headersFooters: SpreadsheetPrintHeadersFooters(),
-      repeatFrozenRows: viewModel.activeSheet.frozenRows > 0,
+      repeatFrozenRows: viewModel.activeSheet.frozenRows > 0
+        || viewModel.activeSheet.fileExtras.printTitleRows != nil,
       repeatFrozenColumns: viewModel.activeSheet.frozenColumns > 0,
       documentTitle: documentTitle
     )
   }
 
+  /// The rows printed at the top of every page: the sheet's rows to repeat (File > Print Area >
+  /// Set Rows to Repeat, or set in the file), else its frozen rows. Files' rows to repeat were
+  /// ignored (1.10 bug hunt round two, P2).
+  func titleRows(for sheet: Sheet) -> ClosedRange<Int>? {
+    guard repeatFrozenRows else { return nil }
+    if let rows = sheet.fileExtras.printTitleRows { return rows }
+    return sheet.frozenRows > 0 ? 0...(sheet.frozenRows - 1) : nil
+  }
+
+  @MainActor
   func pages(for viewModel: SpreadsheetViewModel) -> [SpreadsheetPrintPage] {
     rangePages(for: viewModel).map(withPrintTitles)
+  }
+
+  /// `range` grown to take in the drawings past its bottom or right edge, for the scopes that
+  /// print what the sheet holds rather than a range the user chose.
+  static func covering(_ range: CellRange, _ drawings: [SpreadsheetPrintDrawing]) -> CellRange {
+    let n = range.normalized
+    let maxRow = drawings.reduce(n.maxRow) { max($0, $1.lastRow) }
+    let maxCol = drawings.reduce(n.maxCol) { max($0, $1.lastCol) }
+    return CellRange(
+      start: CellAddress(row: n.minRow, col: n.minCol), end: CellAddress(row: maxRow, col: maxCol))
+  }
+
+  /// Text that runs right past the last filled column prints whole: the cells in use reach over
+  /// the empty columns it spills into, as the grid shows it. A long title in A1 was cut at the
+  /// edge of the last column (Sam, Dec 9).
+  static func coveringOverflow(_ range: CellRange, sheet: Sheet, engine: FormulaEngine)
+    -> CellRange
+  {
+    let n = range.normalized
+    var maxCol = n.maxCol
+    let inset: CGFloat = 8
+    let hiddenColumns = sheet.fileExtras.hiddenColumns
+    func width(_ col: Int) -> CGFloat {
+      hiddenColumns.contains(col)
+        ? 0 : sheet.columnWidth(for: col, default: Workbook.defaultColumnWidth)
+    }
+    for (address, cell) in sheet.cells {
+      guard cell.hasContent, address.row >= n.minRow, address.row <= n.maxRow,
+        address.col >= n.minCol, address.col <= n.maxCol, sheet.mergeContaining(address) == nil
+      else { continue }
+      let value = engine.sheetDisplayValue(at: address, sheet: sheet, cell: cell)
+      let format = CellFormatRenderer.resolvingGeneralAlignment(
+        cell.format ?? CellFormat(), for: value, keptAsText: cell.isText ?? false)
+      guard format.overflowsUnclipped,
+        format.horizontalAlign == .left || format.horizontalAlign == .general
+      else { continue }
+      let text = engine.displayString(at: address, sheet: sheet, format: cell.format)
+      let needed = CellFormatRenderer.overflowWidth(for: text, format: format) + inset
+      var room = width(address.col)
+      guard needed > room else { continue }
+      // The text stops at the next filled cell, so only text that reaches the edge counts.
+      var col = address.col + 1
+      var blocked = false
+      while col <= n.maxCol, room < needed {
+        if sheet.cell(at: CellAddress(row: address.row, col: col)).hasContent {
+          blocked = true
+          break
+        }
+        room += width(col)
+        col += 1
+      }
+      guard !blocked, room < needed else { continue }
+      let lastColumn = min(n.maxCol + 64, CSVCodec.maxColumns - 1)
+      while col <= lastColumn, room < needed,
+        !sheet.cell(at: CellAddress(row: address.row, col: col)).hasContent
+      {
+        room += width(col)
+        maxCol = max(maxCol, col)
+        col += 1
+      }
+    }
+    guard maxCol != n.maxCol else { return range }
+    return CellRange(
+      start: CellAddress(row: n.minRow, col: n.minCol), end: CellAddress(row: n.maxRow, col: maxCol)
+    )
   }
 
   /// A range that starts below the frozen rows (or right of the frozen columns) still gets them
@@ -146,9 +226,9 @@ struct SpreadsheetPrintOptions: Equatable {
     var minRow = n.minRow
     var minCol = n.minCol
     var hidden = page.hiddenRows
-    if repeatFrozenRows, sheet.frozenRows > 0, n.minRow > sheet.frozenRows - 1 {
-      hidden.formUnion(sheet.frozenRows..<n.minRow)
-      minRow = 0
+    if let titles = titleRows(for: sheet), n.minRow > titles.upperBound {
+      hidden.formUnion((titles.upperBound + 1)..<n.minRow)
+      minRow = titles.lowerBound
     }
     if repeatFrozenColumns, sheet.frozenColumns > 0, n.minCol > sheet.frozenColumns - 1 {
       sheet.fileExtras.hiddenColumns.formUnion(sheet.frozenColumns..<n.minCol)
@@ -160,13 +240,44 @@ struct SpreadsheetPrintOptions: Equatable {
       range: CellRange(
         start: CellAddress(row: minRow, col: minCol), end: CellAddress(row: n.maxRow, col: n.maxCol)
       ),
-      title: page.title, hiddenRows: hidden)
+      title: page.title, hiddenRows: hidden, drawings: page.drawings)
   }
 
+  @MainActor
   private func rangePages(for viewModel: SpreadsheetViewModel) -> [SpreadsheetPrintPage] {
     // Rows a filter hides and rows hidden or folded in a group stay off the page.
     let activeHidden = viewModel.hiddenRowsForPrint().union(
       viewModel.activeSheet.fileExtras.hiddenRows)
+    let activeDrawings = SpreadsheetPrintDrawing.drawings(
+      on: viewModel.activeSheet, viewModel: viewModel)
+    return rangePages(for: viewModel, activeHidden: activeHidden).map { page in
+      var page = page
+      page.drawings =
+        page.sheet.id == viewModel.activeSheet.id
+        ? activeDrawings
+        : SpreadsheetPrintDrawing.drawings(on: page.sheet, viewModel: viewModel)
+      if scope == .populatedCells || scope == .workbook, !page.drawings.isEmpty {
+        page = SpreadsheetPrintPage(
+          sheet: page.sheet, range: Self.covering(page.range, page.drawings), title: page.title,
+          hiddenRows: page.hiddenRows, drawings: page.drawings)
+      }
+      if scope == .populatedCells || scope == .workbook {
+        let wider = Self.coveringOverflow(
+          page.range, sheet: page.sheet, engine: viewModel.formulaEngine)
+        if wider != page.range {
+          page = SpreadsheetPrintPage(
+            sheet: page.sheet, range: wider, title: page.title, hiddenRows: page.hiddenRows,
+            drawings: page.drawings)
+        }
+      }
+      return page
+    }
+  }
+
+  @MainActor
+  private func rangePages(for viewModel: SpreadsheetViewModel, activeHidden: Set<Int>)
+    -> [SpreadsheetPrintPage]
+  {
     switch scope {
     case .printArea:
       let sheet = viewModel.activeSheet
@@ -194,7 +305,14 @@ struct SpreadsheetPrintOptions: Equatable {
       ]
     case .workbook:
       return viewModel.workbook.sheets.compactMap { sheet in
-        guard let bounds = sheet.populatedBounds else { return nil }
+        // A sheet that holds only a chart or picture still prints.
+        let hasDrawings =
+          !sheet.charts.isEmpty || !sheet.images.isEmpty
+          || !sheet.fileExtras.foreignCharts.isEmpty
+        guard
+          let bounds = sheet.populatedBounds
+            ?? (hasDrawings ? CellRange(start: .origin, end: .origin) : nil)
+        else { return nil }
         let hidden =
           sheet.id == viewModel.activeSheet.id ? activeHidden : sheet.fileExtras.hiddenRows
         return SpreadsheetPrintPage(

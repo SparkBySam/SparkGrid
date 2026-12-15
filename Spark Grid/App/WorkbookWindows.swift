@@ -158,10 +158,11 @@ final class WorkbookWindows {
       try store.load(from: url, copyNamed: copyNamed)
     } catch {
       let alert = NSAlert()
-      alert.messageText = "Couldn't Open \u{201C}\(url.lastPathComponent)\u{201D}"
+      alert.messageText = String(
+        localized: "Couldn't Open \u{201C}\(url.lastPathComponent)\u{201D}")
       alert.informativeText = error.localizedDescription
       alert.alertStyle = .warning
-      alert.addButton(withTitle: "OK")
+      alert.addButton(withTitle: String(localized: "OK"))
       alert.runModal()
     }
   }

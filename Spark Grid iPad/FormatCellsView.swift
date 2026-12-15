@@ -120,6 +120,18 @@ struct FormatCellsView: View {
       }
     case .number, .currency, .percent, .scientific:
       Section {
+        if draft.category == .currency {
+          // € before or after the number, as the region writes it (Dec 9).
+          Picker("Symbol", selection: $draft.currency.symbol) {
+            ForEach(draft.currencyChoices, id: \.self) {
+              Text(CellFormatDraft.currencyName($0)).tag($0)
+            }
+          }
+          Picker("Position", selection: $draft.currency.after) {
+            Text("Before the Number").tag(false)
+            Text("After the Number").tag(true)
+          }
+        }
         Stepper(value: $draft.decimals, in: 0...10) {
           LabeledContent("Decimal Places", value: "\(draft.decimals)")
         }

@@ -30,7 +30,7 @@ struct UncalculatedFormulasSheet: View {
     SparkDialog(
       title: uses.count == 1
         ? "A function Spark Grid can't calculate" : "Functions Spark Grid can't calculate",
-      subtitle: fileName,
+      subtitle: "\(fileName)",
       primaryTitle: "OK",
       cancelTitle: nil,
       onCancel: { onDone(dontTellAgain) },
@@ -63,7 +63,7 @@ struct UncalculatedFormulasSheet: View {
   }
 
   private func row(_ use: UnknownFunctions.Use) -> some View {
-    SparkDialogRow(label: use.name) {
+    SparkDialogRow(label: "\(use.name)") {
       Text(place(of: use))
         .font(.system(size: 12))
         .foregroundStyle(SparkStyle.secondaryLabel)
@@ -73,26 +73,29 @@ struct UncalculatedFormulasSheet: View {
   }
 
   private func place(of use: UnknownFunctions.Use) -> String {
-    let cells = use.cells == 1 ? "1 cell" : "\(use.cells) cells"
+    let count = use.cells
     let place = showsSheetNames ? "\(use.sheet)!\(use.address.a1)" : use.address.a1
-    return use.cells == 1 ? "\(cells), \(place)" : "\(cells), first \(place)"
+    return count == 1
+      ? String(localized: "1 cell, \(place)") : String(localized: "\(count) cells, first \(place)")
   }
 
   private var explanation: String {
     switch kind {
     case .saved:
-      return "These cells show the results saved in the file. They don't update when the cells "
-        + "they use change, and neither do formulas that use them. Saving keeps their formulas, "
-        + "so the app that made the file calculates them again. To be safe, you can save a copy "
-        + "of the file as it is now."
+      return String(
+        localized:
+          "These cells show the results saved in the file. They don't update when the cells they use change, and neither do formulas that use them. Saving keeps their formulas, so the app that made the file calculates them again. To be safe, you can save a copy of the file as it is now."
+      )
     case .imported:
-      return "These cells show the results saved in the file. They don't update when the cells "
-        + "they use change, and neither do formulas that use them. The original file isn't "
-        + "changed: saving makes a new one."
+      return String(
+        localized:
+          "These cells show the results saved in the file. They don't update when the cells they use change, and neither do formulas that use them. The original file isn't changed: saving makes a new one."
+      )
     case .plainText:
-      return "This file keeps formulas as text and no results, so these cells show #NAME?, and "
-        + "so do formulas that use them. Saving keeps the formulas as they are. To be safe, you "
-        + "can save a copy of the file as it is now."
+      return String(
+        localized:
+          "This file keeps formulas as text and no results, so these cells show #NAME?, and so do formulas that use them. Saving keeps the formulas as they are. To be safe, you can save a copy of the file as it is now."
+      )
     }
   }
 }

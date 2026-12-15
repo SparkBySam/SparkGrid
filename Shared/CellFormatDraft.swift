@@ -13,14 +13,14 @@ struct CellFormatDraft: Equatable {
 
     var title: String {
       switch self {
-      case .general: return "General"
-      case .number: return "Number"
-      case .currency: return "Currency"
-      case .percent: return "Percent"
-      case .scientific: return "Scientific"
-      case .date: return "Date"
-      case .time: return "Time"
-      case .custom: return "Custom"
+      case .general: return String(localized: "General")
+      case .number: return String(localized: "Number")
+      case .currency: return String(localized: "Currency")
+      case .percent: return String(localized: "Percent")
+      case .scientific: return String(localized: "Scientific")
+      case .date: return String(localized: "Date")
+      case .time: return String(localized: "Time")
+      case .custom: return String(localized: "Custom")
       }
     }
 
@@ -32,11 +32,13 @@ struct CellFormatDraft: Equatable {
     case minus, minusRed, parentheses, parenthesesRed
     var id: String { rawValue }
     var title: String {
+      // Written as the grid writes numbers: `-1 234,10` on a French Mac.
+      let number = NumberMarks.display.localized("1,234.10")
       switch self {
-      case .minus: return "-1,234.10"
-      case .minusRed: return "-1,234.10 in red"
-      case .parentheses: return "(1,234.10)"
-      case .parenthesesRed: return "(1,234.10) in red"
+      case .minus: return String(localized: "-\(number)")
+      case .minusRed: return String(localized: "-\(number) in red")
+      case .parentheses: return String(localized: "(\(number))")
+      case .parenthesesRed: return String(localized: "(\(number)) in red")
       }
     }
   }
@@ -51,6 +53,22 @@ struct CellFormatDraft: Equatable {
   var dateCode = CellFormatDraft.dateCodes[0]
   var timeCode = CellFormatDraft.timeCodes[0]
   var customCode = ""
+  /// The symbol and its side for Currency: Settings' choice, else the region's (Dec 9).
+  var currency = RegionalNumbers.currency
+
+  /// The symbols Format Cells offers: the common ones, and this draft's own if it is another.
+  var currencyChoices: [String] {
+    var symbols = CurrencyChoice.common.map(\.symbol)
+    if !symbols.contains(currency.symbol) { symbols.insert(currency.symbol, at: 0) }
+    return symbols
+  }
+
+  static func currencyName(_ symbol: String) -> String {
+    guard let name = CurrencyChoice.common.first(where: { $0.symbol == symbol })?.name else {
+      return symbol
+    }
+    return "\(symbol)  \(name)"
+  }
 
   /// The number format code, or nil for General.
   var code: String? {
@@ -59,7 +77,8 @@ struct CellFormatDraft: Equatable {
     case .general:
       return nil
     case .number, .currency:
-      let body = (category == .currency ? "$" : "") + (thousands ? "#,##0" : "0") + zeros
+      let digits = (thousands ? "#,##0" : "0") + zeros
+      let body = category == .currency ? currency.wrap(digits) : digits
       switch negative {
       case .minus: return body
       case .minusRed: return "\(body);[Red]-\(body)"
@@ -86,21 +105,29 @@ struct CellFormatDraft: Equatable {
     let code = format.formatCode?.trimmingCharacters(in: .whitespacesAndNewlines)
     let stored = (code?.isEmpty == false ? code : nil) ?? format.viewerFormatCode
     if stored.caseInsensitiveCompare("General") == .orderedSame { return CellFormatDraft() }
+    let money = CurrencyChoice.detect(in: stored)
     for category in Category.allCases where category != .general && category != .custom {
-      for candidate in candidates(for: category) where candidate.code == stored {
+      for candidate in candidates(for: category, currency: money) where candidate.code == stored {
         return candidate
       }
     }
     var custom = CellFormatDraft()
+    if let money { custom.currency = money }
     custom.category = .custom
     custom.customCode = stored
     return custom
   }
 
-  private static func candidates(for category: Category) -> [CellFormatDraft] {
+  private static func candidates(for category: Category, currency: CurrencyChoice?)
+    -> [CellFormatDraft]
+  {
     var found: [CellFormatDraft] = []
     var base = CellFormatDraft()
     base.category = category
+    if category == .currency {
+      guard let currency else { return [] }
+      base.currency = currency
+    }
     switch category {
     case .date:
       for code in dateCodes {

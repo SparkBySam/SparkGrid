@@ -5,12 +5,13 @@ import SwiftUI
 /// to, grouped rows with the label left and the control right, and a footer with a secondary
 /// action on the left and Cancel plus the main action on the right. Sized to its content.
 struct SparkDialog<Content: View, Leading: View>: View {
-  let title: String
-  let subtitle: String
-  let primaryTitle: String
+  // Translated text (`LocalizedStringKey`), so each dialog reads in the person's language.
+  let title: LocalizedStringKey
+  let subtitle: LocalizedStringKey
+  let primaryTitle: LocalizedStringKey
   var primaryDisabled = false
   /// Nil for a notice with nothing to cancel: the main button alone closes it.
-  var cancelTitle: String? = "Cancel"
+  var cancelTitle: LocalizedStringKey? = "Cancel"
   let onCancel: () -> Void
   let onPrimary: () -> Void
   @ViewBuilder var leading: () -> Leading
@@ -61,9 +62,9 @@ struct SparkDialog<Content: View, Leading: View>: View {
 
 extension SparkDialog where Leading == EmptyView {
   init(
-    title: String,
-    subtitle: String,
-    primaryTitle: String,
+    title: LocalizedStringKey,
+    subtitle: LocalizedStringKey,
+    primaryTitle: LocalizedStringKey,
     primaryDisabled: Bool = false,
     onCancel: @escaping () -> Void,
     onPrimary: @escaping () -> Void,
@@ -106,7 +107,7 @@ struct SparkDialogDivider: View {
 
 /// One row: the label on the left, the control on the right.
 struct SparkDialogRow<Control: View>: View {
-  let label: String
+  let label: LocalizedStringKey
   @ViewBuilder var control: () -> Control
 
   var body: some View {
@@ -124,10 +125,11 @@ struct SparkDialogRow<Control: View>: View {
 
 /// A small capitalized heading above a group.
 struct SparkDialogSection: View {
-  let title: String
+  let title: LocalizedStringKey
 
   var body: some View {
-    Text(title.uppercased())
+    Text(title)
+      .textCase(.uppercase)
       .font(.system(size: 11, weight: .semibold))
       .tracking(0.4)
       .foregroundStyle(SparkStyle.secondaryLabel)
@@ -170,7 +172,7 @@ enum SparkDialogPresenter {
   /// `content` receives the close action. `onEnd` runs once when the sheet is gone, also when
   /// it was closed some way other than its buttons.
   static func present<Content: View>(
-    title: String,
+    title: LocalizedStringResource,
     width: CGFloat,
     in window: NSWindow? = nil,
     onEnd: (() -> Void)? = nil,
@@ -191,7 +193,7 @@ enum SparkDialogPresenter {
     let hosting = NSHostingController(rootView: content(close).frame(width: width))
     hosting.sizingOptions = [.preferredContentSize]
     let sheetWindow = NSWindow(contentViewController: hosting)
-    sheetWindow.title = title
+    sheetWindow.title = String(localized: title)
     sheetWindow.styleMask = [.titled, .closable]
     controller.window = sheetWindow
     sheetWindow.delegate = controller

@@ -11,9 +11,13 @@ extension SpreadsheetViewModel {
   }
 
   static let protectedCellMessage =
-    "The cell is on a protected sheet. To change it, choose Sheet > Unprotect Sheet."
+    String(
+      localized: "The cell is on a protected sheet. To change it, choose Sheet > Unprotect Sheet.")
   static let protectedSheetMessage =
-    "The sheet is protected. To change its rows, columns or formatting, choose Sheet > Unprotect Sheet."
+    String(
+      localized:
+        "The sheet is protected. To change its rows, columns or formatting, choose Sheet > Unprotect Sheet."
+    )
 
   /// False, with a message for the window to show, when protection stops a change.
   /// `structural` changes (rows, columns, sorting, formatting) are refused outright; content
@@ -29,7 +33,7 @@ extension SpreadsheetViewModel {
     // A locked range refuses any change to its cells, protected sheet or not.
     if let lock = rangeLock(touching: ranges) {
       protectionNotice =
-        "\(lock.name) is locked. To change it, choose Sheet > Remove Range Lock."
+        String(localized: "\(lock.name) is locked. To change it, choose Sheet > Remove Range Lock.")
       return false
     }
     guard isSheetProtected else { return true }
@@ -65,7 +69,9 @@ extension SpreadsheetViewModel {
       if allUnlocked { return true }
       if let needsPassword {
         protectionNotice =
-          "\(needsPassword.name) needs its password. Choose Sheet > Unlock Edit Range."
+          String(
+            localized: "\(needsPassword.name) needs its password. Choose Sheet > Unlock Edit Range."
+          )
         return false
       }
     }
@@ -126,6 +132,21 @@ extension SpreadsheetViewModel {
     case "sheet.insertColumns": return ([], true, .insertColumns)
     case "sheet.deleteColumns":
       return (deletedSpan(arguments, axis: .column), true, .deleteColumns)
+    case "sheet.moveRows", "sheet.moveColumns":
+      // Every row or column between the block and where it lands changes place. A move both
+      // takes rows out and puts them in, so it needs what deleting them needs.
+      let axis: SpanAxis = id == "sheet.moveRows" ? .row : .column
+      guard let index = arguments["index"].flatMap({ Int($0) }),
+        let to = arguments["to"].flatMap({ Int($0) }),
+        let move = AxisMove(
+          from: index, count: max(1, arguments["count"].flatMap { Int($0) } ?? 1), to: to)
+      else { return nil }
+      let window = [
+        "index": String(move.windowLow), "count": String(move.windowHigh - move.windowLow),
+      ]
+      return (
+        deletedSpan(window, axis: axis), true, axis == .row ? .deleteRows : .deleteColumns
+      )
     default:
       return nil
     }

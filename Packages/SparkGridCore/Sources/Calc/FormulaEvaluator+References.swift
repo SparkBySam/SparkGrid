@@ -312,7 +312,9 @@ extension FormulaEvaluator {
       let value = evaluate(arg)
       if case .error = value { return value }
       if case .string(let text) = value {
-        guard let n = Double(text) ?? Self.dateSerial(text) else { return .error(.value) }
+        guard let n = CellValue.plainDecimal(text) ?? Self.dateSerial(text) else {
+          return .error(.value)
+        }
         numbers.append(n)
         continue
       }

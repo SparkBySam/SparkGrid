@@ -45,11 +45,13 @@ enum FormulaHelper {
           return .available
         case .unavailable(.appleIntelligenceNotEnabled):
           return .needsAppleIntelligence(
-            "Turn on Apple Intelligence in \(settingsName) to use formula help.")
+            String(localized: "Turn on Apple Intelligence in \(settingsName) to use formula help."))
         case .unavailable(.modelNotReady):
           return .needsAppleIntelligence(
-            "Apple Intelligence is still getting ready on this \(device). Try again in a little "
-              + "while.")
+            String(
+              localized:
+                "Apple Intelligence is still getting ready on this \(device). Try again in a little while."
+            ))
         case .unavailable:
           return .unsupported
         }
@@ -66,7 +68,7 @@ enum FormulaHelper {
   enum HelpError: LocalizedError {
     case unavailable
     var errorDescription: String? {
-      "Formula help needs Apple Intelligence on this \(FormulaHelper.device)."
+      String(localized: "Formula help needs Apple Intelligence on this \(FormulaHelper.device).")
     }
   }
 
@@ -144,22 +146,29 @@ enum FormulaHelper {
       {
         switch generation {
         case .guardrailViolation, .refusal:
-          return "Apple Intelligence wouldn't answer that. Try asking another way."
+          return String(
+            localized: "Apple Intelligence wouldn't answer that. Try asking another way.")
         case .exceededContextWindowSize:
-          return "That's more than Apple Intelligence can read at once. Select a smaller block "
-            + "of data and try again."
+          return String(
+            localized:
+              "That's more than Apple Intelligence can read at once. Select a smaller block of data and try again."
+          )
         case .assetsUnavailable:
-          return "Apple Intelligence is still getting ready on this \(device). Try again in a "
-            + "little while."
+          return String(
+            localized:
+              "Apple Intelligence is still getting ready on this \(device). Try again in a little while."
+          )
         case .rateLimited, .concurrentRequests:
-          return "Apple Intelligence is busy. Try again in a moment."
+          return String(localized: "Apple Intelligence is busy. Try again in a moment.")
         default:
           break
         }
       }
     #endif
     if error is HelpError { return error.localizedDescription }
-    return "Apple Intelligence couldn't answer on this \(device) just now. Try again in a moment."
+    return String(
+      localized:
+        "Apple Intelligence couldn't answer on this \(device) just now. Try again in a moment.")
   }
 
   /// The formula line and the explanation after it, from the model's answer.

@@ -9,6 +9,8 @@ struct SparkGridiPadApp: App {
   init() {
     // Fonts added to Spark Grid earlier, for the font menu and the cells that use them.
     MainActor.assumeIsolated { ImportedFonts.registerSaved() }
+    // Numbers shown with the region's marks (`1 234,50` in France) unless Settings says otherwise.
+    MainActor.assumeIsolated { RegionalNumbers.start() }
     // Settings › Appearance on every window as each one opens.
     NotificationCenter.default.addObserver(
       forName: UIScene.willEnterForegroundNotification, object: nil, queue: .main
@@ -144,7 +146,9 @@ struct AppWindow: View {
       } else {
         if reading { url.stopAccessingSecurityScopedResource() }
         problem =
-          "\(url.lastPathComponent) couldn't be read. It may be damaged or not a spreadsheet."
+          String(
+            localized:
+              "\(url.lastPathComponent) couldn't be read. It may be damaged or not a spreadsheet.")
       }
     }
   }
@@ -159,7 +163,7 @@ struct AppWindow: View {
     let target = source.deletingLastPathComponent().appendingPathComponent(trimmed)
       .appendingPathExtension(source.pathExtension)
     guard !FileManager.default.fileExists(atPath: target.path) else {
-      problem = "There's already a file named \(trimmed)."
+      problem = String(localized: "There's already a file named \(trimmed).")
       return
     }
     file = nil

@@ -18,9 +18,9 @@ enum iPadSettings {
     var id: String { rawValue }
     var title: String {
       switch self {
-      case .amber: "Spark Amber"
-      case .graphite: "Graphite"
-      default: rawValue.capitalized
+      case .amber: String(localized: "Spark Amber")
+      case .graphite: String(localized: "Graphite")
+      default: String(localized: String.LocalizationValue(rawValue.capitalized))
       }
     }
     var color: UIColor {
@@ -56,9 +56,9 @@ enum iPadSettings {
     var id: String { rawValue }
     var title: String {
       switch self {
-      case .system: "System"
-      case .light: "Light"
-      case .dark: "Dark"
+      case .system: String(localized: "System")
+      case .light: String(localized: "Light")
+      case .dark: String(localized: "Dark")
       }
     }
     var style: UIUserInterfaceStyle {
@@ -99,6 +99,10 @@ struct SettingsView: View {
   @AppStorage(iPadSettings.accentKey) private var accent = iPadSettings.Accent.amber
   @AppStorage(WorkbookVersions.keepKey) private var keepVersions = true
   @AppStorage(TypingSuggestion.settingKey) private var typingSuggestions = true
+  @State private var numberStyle = RegionalNumbers.style
+  @State private var currencySymbol =
+    RegionalNumbers.currencyFollowsRegion ? "" : RegionalNumbers.currency.symbol
+  @State private var currencyAfter = RegionalNumbers.currency.after
 
   /// A round chip of `color`; menus draw pictures, not SwiftUI shapes.
   static func swatch(_ color: UIColor) -> UIImage {
@@ -140,11 +144,8 @@ struct SettingsView: View {
           Text("Appearance")
         } footer: {
           Text(
-            "Readable text: text with no color of its own turns light or dark so it can be read "
-              + "on the cell's fill, in dark mode and on conditional formatting colors. Off, text "
-              + "keeps its own color, as other spreadsheet apps show it. Only the screen changes; "
-              + "your files don't. Names under the buttons say what each one in the format bar "
-              + "does, as on the Mac.")
+            "Readable text: text with no color of its own turns light or dark so it can be read on the cell's fill, in dark mode and on conditional formatting colors. Off, text keeps its own color, as other spreadsheet apps show it. Only the screen changes; your files don't. Names under the buttons say what each one in the format bar does, as on the Mac."
+          )
         }
 
         Section {
@@ -153,9 +154,36 @@ struct SettingsView: View {
           Text("Typing")
         } footer: {
           Text(
-            "Typing the start of text already in the column offers the rest, such as West after "
-              + "We. Return takes it; keep typing to ignore it, or delete it. Only text from the "
-              + "filled cells above and below is offered, and only when one entry matches.")
+            "Typing the start of text already in the column offers the rest, such as West after We. Return takes it; keep typing to ignore it, or delete it. Only text from the filled cells above and below is offered, and only when one entry matches."
+          )
+        }
+
+        Section {
+          Picker("Decimal and Thousands Marks", selection: $numberStyle) {
+            Text("Region (\(RegionalNumbers.example(RegionalNumbers.regionMarks)))")
+              .tag(RegionalNumbers.Style.region)
+            Text("1,234.56").tag(RegionalNumbers.Style.standard)
+          }
+          Picker("Currency Button", selection: $currencySymbol) {
+            Text(
+              "Region (\(RegionalNumbers.example(CurrencyChoice.regionDefault(RegionalNumbers.personalLocale))))"
+            ).tag("")
+            ForEach(CurrencyChoice.common, id: \.symbol) {
+              Text("\($0.symbol)  \($0.name)").tag($0.symbol)
+            }
+          }
+          if !currencySymbol.isEmpty {
+            Picker("Symbol Goes", selection: $currencyAfter) {
+              Text("Before the Number").tag(false)
+              Text("After the Number").tag(true)
+            }
+          }
+        } header: {
+          Text("Numbers")
+        } footer: {
+          Text(
+            "Region shows and reads numbers the way your iPad's region writes them, such as 1 234,56 in France. Formulas and files always use 1,234.56, so a file opens the same anywhere."
+          )
         }
 
         Section {
@@ -165,11 +193,8 @@ struct SettingsView: View {
           Text("Files")
         } footer: {
           Text(
-            "When a file uses a function Spark Grid doesn't have, a note says which when it "
-              + "opens. Those cells keep the results saved in the file, and saving keeps their "
-              + "formulas for the app that made it. Earlier versions: the workbook as it was "
-              + "opened, one every ten minutes while you work and one when you close it, up to "
-              + "50, for the title menu's Browse Versions. They stay on this iPad.")
+            "When a file uses a function Spark Grid doesn't have, a note says which when it opens. Those cells keep the results saved in the file, and saving keeps their formulas for the app that made it. Earlier versions: the workbook as it was opened, one every ten minutes while you work and one when you close it, up to 50, for the title menu's Browse Versions. They stay on this iPad."
+          )
         }
 
         Section {
@@ -198,9 +223,27 @@ struct SettingsView: View {
       // The grid draws the selection in the accent; this redraws it.
       NotificationCenter.default.post(name: SparkTheme.didChangeNotification, object: nil)
     }
+    .onChange(of: numberStyle) { _, _ in saveNumberSettings() }
+    .onChange(of: currencySymbol) { _, new in
+      // A newly chosen symbol starts on the side its region writes it: € after, £ before.
+      if !new.isEmpty { currencyAfter = RegionalNumbers.usualSide(of: new, else: currencyAfter) }
+      saveNumberSettings()
+    }
+    .onChange(of: currencyAfter) { _, _ in saveNumberSettings() }
     .onChange(of: readableTextOnFills) { _, on in
       SparkTheme.readableTextOnFills = on
       NotificationCenter.default.post(name: SparkTheme.didChangeNotification, object: nil)
     }
+  }
+
+  /// Saves the Numbers choices and redraws open sheets with them.
+  private func saveNumberSettings() {
+    RegionalNumbers.style = numberStyle
+    if currencySymbol.isEmpty {
+      RegionalNumbers.currencyFollowsRegion = true
+    } else {
+      RegionalNumbers.currency = CurrencyChoice(symbol: currencySymbol, after: currencyAfter)
+    }
+    NotificationCenter.default.post(name: SparkTheme.didChangeNotification, object: nil)
   }
 }

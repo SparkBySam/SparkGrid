@@ -1230,7 +1230,9 @@ public nonisolated struct FormulaEvaluator {
     let needle = evaluate(args[0])
     if case .error = needle { return needle }
 
-    guard case .range(let start, let end) = resolveToRange(args[1]) else { return .error(.value) }
+    guard case .range(let start, let end) = resolveToRange(args[1]) else {
+      return arrayTableLookup(needle: needle, args: args, horizontal: horizontal)
+    }
     let indexValue = evaluate(args[2])
     if case .error = indexValue { return indexValue }
     guard let indexNumber = indexValue.asNumber else { return .error(.value) }
@@ -1351,6 +1353,52 @@ public nonisolated struct FormulaEvaluator {
   }
 
   /// The first text key in the table's first column (or row) that `pattern` matches.
+  /// VLOOKUP and HLOOKUP over a table that is not cells: an array such as `{1,"a";3,"b"}` or
+  /// one a function builds, such as CHOOSE({1,2},B2:B9,A2:A9). It gave #VALUE! while INDEX,
+  /// MATCH, LOOKUP and XLOOKUP took the same tables (1.10 bug hunt round two, F1).
+  private func arrayTableLookup(
+    needle: CellValue, args: [FormulaExpr], horizontal: Bool
+  ) -> CellValue {
+    let table = evaluateArray(resolvedExpr(args[1]))
+    if table.isSingle, case .error = table.values[0] { return table.values[0] }
+    let indexValue = evaluate(args[2])
+    if case .error = indexValue { return indexValue }
+    guard let indexNumber = indexValue.asNumber else { return .error(.value) }
+    let index = Int(indexNumber.rounded(.down))
+    var exact = false
+    if args.count == 4 {
+      let flag = evaluate(args[3])
+      if case .error = flag { return flag }
+      exact = !(flag.asBool ?? true)
+    }
+    let span = horizontal ? table.rows : table.cols
+    guard index >= 1 else { return .error(.value) }
+    guard index <= span else { return .error(.ref) }
+    let count = horizontal ? table.cols : table.rows
+    func value(_ position: Int, _ offset: Int) -> CellValue {
+      horizontal
+        ? table.values[offset * table.cols + position]
+        : table.values[position * table.cols + offset]
+    }
+    let keys = (0..<count).map { value($0, 0) }
+    if exact {
+      for (position, key) in keys.enumerated() {
+        if case .string(let pattern) = needle, excelHasWildcard(pattern) {
+          guard case .string(let text) = key, excelWildcardMatch(text, pattern: pattern) else {
+            continue
+          }
+          return value(position, index - 1)
+        }
+        if valuesEqual(needle, key) { return value(position, index - 1) }
+      }
+      return .error(.na)
+    }
+    guard let position = Self.sortedSearch(needle, in: keys, descending: false) else {
+      return .error(.na)
+    }
+    return value(position, index - 1)
+  }
+
   func wildcardTableLookup(
     pattern: String,
     horizontal: Bool,

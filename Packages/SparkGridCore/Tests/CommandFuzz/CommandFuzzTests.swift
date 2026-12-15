@@ -142,7 +142,9 @@ final class CommandFuzzTests: XCTestCase {
         // A refused hostile or incomplete command leaves the workbook unchanged.
       }
       if session.lastChange.structural || !outcome.ok {
-        incremental.rebuild(workbook: session.workbook, recalculate: true)
+        // As the app does after an edit: results saved in cells are stale once rows move.
+        incremental.rebuild(
+          workbook: session.workbook, recalculate: true, trustImportedCaches: false)
       } else if !session.lastChange.addresses.isEmpty {
         let sheet =
           sheetNamed(session.lastChange.sheetName, in: session.workbook)
@@ -184,6 +186,10 @@ final class CommandFuzzTests: XCTestCase {
         failReplay(seed: seed, steps: step + 1, reason: "export/import threw at step \(step)")
         return
       }
+      // The app finishes formulas that read a recalculated cell through a range on a
+      // background queue a moment after the edit (`SUM(A3:B3)` after B1 changes B3). The
+      // answer check waits for it; without this the fuzzer compared too early (Dec 14).
+      incremental.finishPendingCrossSheet()
       if let reason = recalcDifference(incremental: incremental, workbook: session.workbook) {
         failReplay(
           seed: seed,
@@ -205,7 +211,8 @@ final class CommandFuzzTests: XCTestCase {
     let ids = [
       "cell.set", "edit.paste", "edit.fill",
       "sheet.insertRows", "sheet.deleteRows", "sheet.insertColumns", "sheet.deleteColumns",
-      "data.sort", "edit.undo", "edit.redo", "sheet.add", "sheet.rename", "sheet.delete",
+      "sheet.moveRows", "sheet.moveColumns", "data.sort", "edit.undo", "edit.redo", "sheet.add",
+      "sheet.rename", "sheet.delete",
     ]
     let id = ids[rng.int(ids.count)]
     let sheet = session.workbook.activeSheet.name
@@ -247,6 +254,14 @@ final class CommandFuzzTests: XCTestCase {
       return Invocation(
         id: id,
         arguments: ["sheet": sheet, "index": String(rng.int(3)), "count": "1"]
+      )
+    case "sheet.moveRows", "sheet.moveColumns":
+      return Invocation(
+        id: id,
+        arguments: [
+          "sheet": sheet, "index": String(rng.int(4)), "count": String(1 + rng.int(2)),
+          "to": String(rng.int(6)),
+        ]
       )
     case "data.sort":
       return Invocation(

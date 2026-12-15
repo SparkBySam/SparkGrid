@@ -2,3 +2,6 @@
 # One repo-relative path per line. Blank lines and # comments are ignored.
 # Customer workbooks and anything derived from them never belong here.
 # Adding a path loosens the privacy gate and needs Sam's approval.
+
+# The String Catalog: the app's own text in seven languages (Sam approved, Dec 9 2026).
+Shared/Localizable.xcstrings

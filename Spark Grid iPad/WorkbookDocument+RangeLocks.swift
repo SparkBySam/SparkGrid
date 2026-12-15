@@ -78,7 +78,7 @@ extension WorkbookDocument {
     var copy = workbook
     copy.activeSheet.fileExtras.editableRanges.append(editable)
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Allow Edit Range")
+    undoManager?.setActionName(String(localized: "Allow Edit Range"))
   }
 
   func removeEditRange(named name: String, undoManager: UndoManager?) {
@@ -89,7 +89,7 @@ extension WorkbookDocument {
     }
     guard copy.activeSheet.fileExtras != activeSheet.fileExtras else { return }
     replaceKeepingCells(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("Remove Edit Range")
+    undoManager?.setActionName(String(localized: "Remove Edit Range"))
   }
 
   /// Opens an edit range for typing until the file is closed. False when the password is wrong.

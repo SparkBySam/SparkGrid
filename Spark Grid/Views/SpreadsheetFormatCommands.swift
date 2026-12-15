@@ -79,14 +79,20 @@ struct SpreadsheetFormatCommands: Commands {
           viewModel?.fontListRevision += 1
           let alert = NSAlert()
           if families.isEmpty {
-            alert.messageText = "No fonts were added"
-            alert.informativeText = "Spark Grid could not read those files as fonts."
+            alert.messageText = String(localized: "No fonts were added")
+            alert.informativeText = String(
+              localized: "Spark Grid could not read those files as fonts.")
           } else {
             alert.messageText =
-              families.count == 1 ? "Added \(families[0])" : "Added \(families.count) fonts"
+              families.count == 1
+              ? String(localized: "Added \(families[0])")
+              : String(localized: "Added \(families.count) fonts")
             alert.informativeText =
               (families.count > 1 ? families.joined(separator: ", ") + ". " : "")
-              + "Choose it from the font menu in the toolbar. A file that uses it shows the standard font on a Mac that does not have it."
+              + String(
+                localized:
+                  "Choose it from the font menu in the toolbar. A file that uses it shows the standard font on a Mac that does not have it."
+              )
           }
           alert.runModal()
         }

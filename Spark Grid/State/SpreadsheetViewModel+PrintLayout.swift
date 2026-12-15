@@ -18,6 +18,31 @@ extension SpreadsheetViewModel {
     updateFileExtras(actionName: "Clear Print Area") { $0.printArea = nil }
   }
 
+  /// Rows printed at the top of every page, saved with the sheet as other apps save them (P2).
+  var printTitleRows: ClosedRange<Int>? { activeSheet.fileExtras.printTitleRows }
+
+  /// "Set Rows to Repeat (1–2)": the selected rows, named for the menu.
+  var rowsToRepeatTitle: String {
+    let n = selectionRange.normalized
+    if n.minRow == n.maxRow { return String(localized: "Repeat Row \(n.minRow + 1) on Each Page") }
+    return String(localized: "Repeat Rows \(n.minRow + 1)–\(n.maxRow + 1) on Each Page")
+  }
+
+  func setRowsToRepeat() {
+    let n = selectionRange.normalized
+    let name = activeSheet.name
+    updateFileExtras(actionName: String(localized: "Set Rows to Repeat")) {
+      $0.setPrintTitleRows(n.minRow...n.maxRow, sheetName: name)
+    }
+  }
+
+  func clearRowsToRepeat() {
+    let name = activeSheet.name
+    updateFileExtras(actionName: "Clear Rows to Repeat") {
+      $0.setPrintTitleRows(nil, sheetName: name)
+    }
+  }
+
   /// The row and column a new page would start at: above and left of the active cell, or only
   /// above a selected row and only left of a selected column. Row 1 and column A start the first
   /// page already, so they take no break.

@@ -22,7 +22,7 @@ extension SpreadsheetViewModel {
         to: CellAddress(row: n.maxRow, col: n.maxCol), copyOnly: true)
       selectRange(from: anchor, to: CellAddress(row: n.maxRow, col: n.maxCol))
     }
-    undoManager?.setActionName("Fill Down")
+    undoManager?.setActionName(String(localized: "Fill Down"))
   }
 
   /// Command-R. Several columns: the left column is copied across. One column: the cells to the
@@ -44,7 +44,7 @@ extension SpreadsheetViewModel {
         to: CellAddress(row: n.maxRow, col: n.maxCol), copyOnly: true)
       selectRange(from: anchor, to: CellAddress(row: n.maxRow, col: n.maxCol))
     }
-    undoManager?.setActionName("Fill Right")
+    undoManager?.setActionName(String(localized: "Fill Right"))
   }
 
   /// Values and formulas go; formats stay. The Delete key does the same.
@@ -53,7 +53,7 @@ extension SpreadsheetViewModel {
     undoManager?.beginUndoGrouping()
     for range in selectionRanges { clearRange(range, actionName: "Clear Contents") }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Clear Contents")
+    undoManager?.setActionName(String(localized: "Clear Contents"))
     syncEditTextFromSelection()
   }
 
@@ -72,7 +72,7 @@ extension SpreadsheetViewModel {
     for range in selectionRanges { clearRange(range, actionName: "Clear All") }
     applyFormat(toRanges: selectionRanges, actionName: nil) { _, format in format = CellFormat() }
     undoManager?.endUndoGrouping()
-    undoManager?.setActionName("Clear All")
+    undoManager?.setActionName(String(localized: "Clear All"))
     syncEditTextFromSelection()
   }
 }

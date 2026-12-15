@@ -10,12 +10,12 @@ extension SpreadsheetViewModel {
 
     var title: String {
       switch self {
-      case .sum: return "Sum"
-      case .average: return "Average"
-      case .minimum: return "Min"
-      case .maximum: return "Max"
-      case .count: return "Count"
-      case .countNumbers: return "Count Numbers"
+      case .sum: return String(localized: "Sum")
+      case .average: return String(localized: "Average")
+      case .minimum: return String(localized: "Min")
+      case .maximum: return String(localized: "Max")
+      case .count: return String(localized: "Count")
+      case .countNumbers: return String(localized: "Count Numbers")
       }
     }
   }
@@ -24,7 +24,12 @@ extension SpreadsheetViewModel {
     /// Cells with anything in them.
     var count = 0
     var numericCount = 0
+    /// Numbers that are not dates: Sum and Average add these only. Adding dates gives a
+    /// meaningless serial (1.10 bug hunt, Dec 8); Min, Max and Count Numbers keep them.
+    var addedCount = 0
     var sum: Double = 0
+    /// Every number is a date: Min and Max show as dates, in the first one's format.
+    var allDates = true
     var minimum: Double = .infinity
     var maximum: Double = -.infinity
     /// The first number's format, so a sum of dollars reads as dollars.
@@ -32,8 +37,8 @@ extension SpreadsheetViewModel {
 
     func value(_ stat: SelectionStat) -> Double? {
       switch stat {
-      case .sum: return numericCount > 0 ? sum : nil
-      case .average: return numericCount > 0 ? sum / Double(numericCount) : nil
+      case .sum: return addedCount > 0 ? sum : nil
+      case .average: return addedCount > 0 ? sum / Double(addedCount) : nil
       case .minimum: return numericCount > 0 ? minimum : nil
       case .maximum: return numericCount > 0 ? maximum : nil
       case .count: return Double(count)
@@ -74,12 +79,20 @@ extension SpreadsheetViewModel {
       case .blank:
         return
       case .number(let number) where number.isFinite:
+        let format = sheet.cell(at: address).format
+        let isDate = format?.showsDate ?? false
         stats.count += 1
         stats.numericCount += 1
-        stats.sum += number
         stats.minimum = min(stats.minimum, number)
         stats.maximum = max(stats.maximum, number)
-        if stats.format == nil { stats.format = sheet.cell(at: address).format }
+        if isDate {
+          if stats.numericCount == 1 { stats.format = format }
+        } else {
+          if stats.allDates { stats.format = format }
+          stats.allDates = false
+          stats.addedCount += 1
+          stats.sum += number
+        }
       default:
         stats.count += 1
       }
@@ -107,13 +120,16 @@ extension SpreadsheetViewModel {
   func selectionStatText(_ stat: SelectionStat, in stats: SelectionStats) -> String? {
     guard let value = stats.value(stat) else { return nil }
     if stat == .count || stat == .countNumbers {
-      return value.formatted(.number.precision(.fractionLength(0)))
+      return RegionalNumbers.shown(value, decimals: 0...0)
     }
     let format = stats.format ?? CellFormat()
+    if stats.allDates, stat == .minimum || stat == .maximum, format.showsDate {
+      return CellFormatRenderer.displayText(for: .number(value), format: format, fallbackRaw: "")
+    }
     if format.numberFormat == .general || format.numberFormat == .date
       || format.numberFormat == .time
     {
-      return value.formatted(.number.precision(.fractionLength(0...2)))
+      return RegionalNumbers.shown(value, decimals: 0...2)
     }
     return CellFormatRenderer.displayText(for: .number(value), format: format, fallbackRaw: "")
   }
@@ -130,11 +146,11 @@ extension SpreadsheetViewModel {
 
     var title: String {
       switch self {
-      case .sum: "Sum"
-      case .average: "Average"
-      case .count: "Count Numbers"
-      case .max: "Max"
-      case .min: "Min"
+      case .sum: String(localized: "Sum")
+      case .average: String(localized: "Average")
+      case .count: String(localized: "Count Numbers")
+      case .max: String(localized: "Max")
+      case .min: String(localized: "Min")
       }
     }
   }
@@ -148,7 +164,7 @@ extension SpreadsheetViewModel {
     undoManager?.beginUndoGrouping()
     defer {
       undoManager?.endUndoGrouping()
-      undoManager?.setActionName("AutoSum")
+      undoManager?.setActionName(String(localized: "AutoSum"))
     }
     if selectionRange.isSingleCell {
       let target = selectionAnchor

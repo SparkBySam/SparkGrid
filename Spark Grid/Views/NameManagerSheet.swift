@@ -15,7 +15,7 @@ struct NameManagerSheet: View {
   var body: some View {
     SparkDialog(
       title: "Name Manager",
-      subtitle: subtitle,
+      subtitle: "\(subtitle)",
       primaryTitle: editingOriginal == nil ? "Add" : "Apply",
       primaryDisabled: nameText.trimmingCharacters(in: .whitespaces).isEmpty,
       cancelTitle: "Done",
@@ -46,8 +46,10 @@ struct NameManagerSheet: View {
 
   private var subtitle: String {
     let count = viewModel.definedNames.count
-    if let editingOriginal { return "Editing \(editingOriginal)" }
-    return count == 0 ? "No defined names yet" : "\(count) defined \(count == 1 ? "name" : "names")"
+    if let editingOriginal { return String(localized: "Editing \(editingOriginal)") }
+    if count == 1 { return String(localized: "1 defined name") }
+    return count == 0
+      ? String(localized: "No defined names yet") : String(localized: "\(count) defined names")
   }
 
   private var namesList: some View {

@@ -90,7 +90,7 @@ struct UnprotectSheetDialog: View {
   var body: some View {
     SparkDialog(
       title: "Unprotect Sheet",
-      subtitle: viewModel.activeSheet.name,
+      subtitle: "\(viewModel.activeSheet.name)",
       primaryTitle: "Unprotect",
       primaryDisabled: password.isEmpty,
       onCancel: onDismiss,

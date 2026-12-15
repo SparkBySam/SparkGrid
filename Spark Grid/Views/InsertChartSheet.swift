@@ -148,7 +148,7 @@ struct InsertChartSheet: View {
   var body: some View {
     SparkDialog(
       title: isEditing ? "Edit Chart" : "Insert Chart",
-      subtitle: subtitle,
+      subtitle: "\(subtitle)",
       primaryTitle: isEditing ? "Update Chart" : "Insert",
       primaryDisabled: !canInsert,
       onCancel: { dismiss() },
@@ -229,8 +229,8 @@ struct InsertChartSheet: View {
   }
 
   private var subtitle: String {
-    guard let dataRange else { return "Choose the cells to chart" }
-    return "Data from \(dataRange.a1Description)"
+    guard let dataRange else { return String(localized: "Choose the cells to chart") }
+    return String(localized: "Data from \(dataRange.a1Description)")
   }
 
   private static func symbol(for kind: SheetChart.Kind) -> String {
@@ -266,10 +266,9 @@ struct InsertChartSheet: View {
           .disabled(describing || chartRequest.trimmingCharacters(in: .whitespaces).isEmpty)
         SparkInfoButton(
           title: "Describe a chart",
-          text: "Apple Intelligence on this Mac reads the column headers and your sentence, then "
-            + "picks the chart kind, columns, trendline and title below. Nothing leaves the Mac. "
-            + "Check the preview before inserting: the model can be wrong. Turn it off in "
-            + "Settings › AI.")
+          text:
+            "Apple Intelligence on this Mac reads the column headers and your sentence, then picks the chart kind, columns, trendline and title below. Nothing leaves the Mac. Check the preview before inserting: the model can be wrong. Turn it off in Settings › AI."
+        )
       }
       if let describeNote {
         Text(describeNote)
@@ -296,7 +295,7 @@ struct InsertChartSheet: View {
         let suggestion = try await ChartHelper.suggest(text, columns: columns)
         apply(suggestion)
       } catch {
-        describeNote = "Couldn't suggest a chart: \(error.localizedDescription)"
+        describeNote = String(localized: "Couldn't suggest a chart: \(error.localizedDescription)")
       }
     }
   }
@@ -318,7 +317,7 @@ struct InsertChartSheet: View {
     }
     if kind.allowsTrendline, let line = suggestion.trendline {
       trendline = ChartTrendline(kind: line)
-      changed.append("\(line.title.lowercased()) trendline")
+      changed.append(String(localized: "\(line.title.lowercased()) trendline"))
     } else if suggestion.trendline == nil {
       trendline = nil
     }
@@ -328,24 +327,32 @@ struct InsertChartSheet: View {
     }
     describeNote =
       changed.isEmpty
-      ? "No suggestion fit these columns. Try naming them."
+      ? String(localized: "No suggestion fit these columns. Try naming them.")
       : "Suggested: " + changed.filter { !$0.isEmpty }.joined(separator: " · ")
-        + ". Check the preview."
+        + String(localized: ". Check the preview.")
   }
 
   /// What each kind is for, behind its tile's "i".
   private static func purpose(of kind: SheetChart.Kind) -> String {
     switch kind {
-    case .bar: return "Compares amounts across a few categories, side by side."
-    case .line: return "Shows how values change over time or in order. Good with a trendline."
-    case .area: return "A line chart filled below: change over time with a sense of size."
-    case .pie: return "Parts of one whole. Best with a handful of slices."
-    case .scatter: return "Two number columns against each other, to see a relationship."
-    case .horizontalBar: return "Bars running across: easier to read with long category names."
-    case .stackedBar: return "Each bar split into series, so totals and their parts both show."
-    case .stackedHorizontalBar: return "Stacked bars running across, for long names."
-    case .stackedArea: return "Series piled on each other over time: the total and its parts."
-    case .doughnut: return "A pie with a hole in the middle; parts of one whole."
+    case .bar: return String(localized: "Compares amounts across a few categories, side by side.")
+    case .line:
+      return String(
+        localized: "Shows how values change over time or in order. Good with a trendline.")
+    case .area:
+      return String(localized: "A line chart filled below: change over time with a sense of size.")
+    case .pie: return String(localized: "Parts of one whole. Best with a handful of slices.")
+    case .scatter:
+      return String(localized: "Two number columns against each other, to see a relationship.")
+    case .horizontalBar:
+      return String(localized: "Bars running across: easier to read with long category names.")
+    case .stackedBar:
+      return String(localized: "Each bar split into series, so totals and their parts both show.")
+    case .stackedHorizontalBar:
+      return String(localized: "Stacked bars running across, for long names.")
+    case .stackedArea:
+      return String(localized: "Series piled on each other over time: the total and its parts.")
+    case .doughnut: return String(localized: "A pie with a hole in the middle; parts of one whole.")
     }
   }
 
@@ -364,7 +371,9 @@ struct InsertChartSheet: View {
             Text(item.title)
               .font(.system(size: 12, weight: selected ? .semibold : .regular))
               .lineLimit(1)
-              .minimumScaleFactor(0.8)
+              .minimumScaleFactor(0.7)
+              // Room from the tile's edges: "Stacked Horizontal Bar" touched them (1.10).
+              .padding(.horizontal, 6)
           }
           .foregroundStyle(selected ? SparkStyle.label : SparkStyle.secondaryLabel)
           .frame(maxWidth: .infinity)
@@ -383,7 +392,7 @@ struct InsertChartSheet: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
         .overlay(alignment: .topTrailing) {
-          SparkInfoButton(title: item.title, text: Self.purpose(of: item), size: 11)
+          SparkInfoButton(title: "\(item.title)", text: "\(Self.purpose(of: item))", size: 11)
             .padding(4)
         }
       }
@@ -477,11 +486,9 @@ struct InsertChartSheet: View {
     SparkDialogRow(label: "Trendline") {
       SparkInfoButton(
         title: "Trendlines",
-        text: "A line fitted through the points to show the trend. Linear is a straight line. "
-          + "Exponential suits values that grow by a steady percentage; logarithmic, ones that "
-          + "rise fast then level off; power, ones that grow in proportion to a power of x. A "
-          + "moving average follows the average of the last few points. R² near 1 means a "
-          + "close fit.")
+        text:
+          "A line fitted through the points to show the trend. Linear is a straight line. Exponential suits values that grow by a steady percentage; logarithmic, ones that rise fast then level off; power, ones that grow in proportion to a power of x. A moving average follows the average of the last few points. R² near 1 means a close fit."
+      )
       Picker(
         "Trendline",
         selection: Binding(
@@ -608,12 +615,16 @@ struct InsertChartSheet: View {
   private var footerText: String {
     if let dataRange {
       return
-        "Range \(dataRange.a1Description). Pick a label column and either a numeric column or “Count of rows”."
+        String(
+          localized:
+            "Range \(dataRange.a1Description). Pick a label column and either a numeric column or “Count of rows”."
+        )
     }
     if rangeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      return "Type a range such as A1:D12, or select cells and click Use Selection."
+      return String(
+        localized: "Type a range such as A1:D12, or select cells and click Use Selection.")
     }
-    return "Enter a range such as A1:D12."
+    return String(localized: "Enter a range such as A1:D12.")
   }
 
   private var previewHeight: CGFloat {
@@ -731,14 +742,16 @@ struct InsertChartSheet: View {
     columnOptions = ChartPreviewSeries.columnOptions(
       in: parsed,
       labelFor: { viewModel.displayString(at: $0) },
-      numberFor: { viewModel.displayValue(at: $0).asChartNumber }
+      numberFor: { viewModel.displayValue(at: $0).asChartNumber },
+      isDate: { viewModel.activeSheet.cell(at: $0).format?.showsDate == true }
     )
     hasHeaderRow = chart.hasHeaderRow
     valueMode = chart.valueMode
     let suggestion = ChartPreviewSeries.suggest(
       in: parsed,
       labelFor: { viewModel.displayString(at: $0) },
-      numberFor: { viewModel.displayValue(at: $0).asChartNumber }
+      numberFor: { viewModel.displayValue(at: $0).asChartNumber },
+      isDate: { viewModel.activeSheet.cell(at: $0).format?.showsDate == true }
     )
     let category = chart.categoryColumn ?? suggestion.categoryColumn
     let value = chart.valueColumn ?? suggestion.valueColumn
@@ -781,12 +794,14 @@ struct InsertChartSheet: View {
     columnOptions = ChartPreviewSeries.columnOptions(
       in: range,
       labelFor: { viewModel.displayString(at: $0) },
-      numberFor: { viewModel.displayValue(at: $0).asChartNumber }
+      numberFor: { viewModel.displayValue(at: $0).asChartNumber },
+      isDate: { viewModel.activeSheet.cell(at: $0).format?.showsDate == true }
     )
     let suggestion = ChartPreviewSeries.suggest(
       in: range,
       labelFor: { viewModel.displayString(at: $0) },
-      numberFor: { viewModel.displayValue(at: $0).asChartNumber }
+      numberFor: { viewModel.displayValue(at: $0).asChartNumber },
+      isDate: { viewModel.activeSheet.cell(at: $0).format?.showsDate == true }
     )
     if keepSeries, columnOptions.contains(where: { $0.column == previousCategory }) {
       categoryColumn = previousCategory

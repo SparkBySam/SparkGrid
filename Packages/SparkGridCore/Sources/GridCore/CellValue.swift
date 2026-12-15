@@ -294,8 +294,47 @@ extension CellValue {
   /// A number that may have commas between groups of three digits: `1,234.5`, `-12,000`.
   /// Commas anywhere else (`1,23`, `12,34,567`) make it text, as in other spreadsheet apps;
   /// they read as 123 and 1234567 before (found by script, Nov 18).
+  /// A number as a file stores it: digits with an optional sign, point and exponent
+  /// (`-12.5`, `1.234e-05`). Not `inf`, `nan` or `0x1p3`, which Double also reads: typed into a
+  /// cell, `0x3f` showed 63 and saved as text (found by file sweep, Dec 14). The exponent was
+  /// once refused with the other letters, so `1.2E+19` saved back as text (Dec 14).
+  public static func isPlainDecimal(_ text: String) -> Bool {
+    // 1e400 reads as infinity, which a file can't hold as a number.
+    guard let value = Double(text), value.isFinite else { return false }
+    var bytes = Substring(text).utf8[...]
+    if let first = bytes.first, first == UInt8(ascii: "-") || first == UInt8(ascii: "+") {
+      bytes = bytes.dropFirst()
+    }
+    var digits = 0
+    var sawPoint = false
+    while let byte = bytes.first {
+      if byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9") {
+        digits += 1
+      } else if byte == UInt8(ascii: "."), !sawPoint {
+        sawPoint = true
+      } else {
+        break
+      }
+      bytes = bytes.dropFirst()
+    }
+    guard digits > 0 else { return false }
+    guard let marker = bytes.first else { return true }
+    guard marker == UInt8(ascii: "e") || marker == UInt8(ascii: "E") else { return false }
+    bytes = bytes.dropFirst()
+    if let sign = bytes.first, sign == UInt8(ascii: "-") || sign == UInt8(ascii: "+") {
+      bytes = bytes.dropFirst()
+    }
+    return !bytes.isEmpty && bytes.allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
+  }
+
+  /// The number `text` spells as a plain decimal, or nil.
+  public static func plainDecimal<S: StringProtocol>(_ text: S) -> Double? {
+    let string = String(text)
+    return isPlainDecimal(string) ? Double(string) : nil
+  }
+
   public static func numberReadingGroupCommas(_ text: String) -> Double? {
-    guard text.contains(",") else { return Double(text) }
+    guard text.contains(",") else { return isPlainDecimal(text) ? Double(text) : nil }
     var body = Substring(text)
     var sign = ""
     if let first = body.first, first == "-" || first == "+" {

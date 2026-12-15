@@ -115,6 +115,21 @@ public nonisolated struct CellFormat: Codable, Equatable, Hashable, Sendable {
   }
 
   /// Single-line text that may paint through empty neighbors. Rotation stays inside the cell.
+  /// The cell shows its number as a date: the Date format, or a format code that is a date
+  /// (`m/d/yy`, `mmm yyyy`). Charts and pivot tables use it to tell dates from amounts.
+  public var showsDate: Bool {
+    numberFormat == .date
+      || formatCode.map { ExcelFormatCode.numberFormatKind(for: $0) == .date } == true
+  }
+
+  /// The cell shows its number as a plain amount (General, Number or Currency), perhaps rounded,
+  /// not as a date, time or percent. Replace edits such a number where it is stored, so digits
+  /// past the ones shown are kept (1.10 bug hunt round two, R1).
+  public var showsPlainAmount: Bool {
+    let kind = formatCode.map { ExcelFormatCode.numberFormatKind(for: $0) } ?? numberFormat
+    return [.general, .number, .currency].contains(kind)
+  }
+
   public var overflowsUnclipped: Bool {
     textDisplay == .overflow && textRotation == 0 && !isStackedVertically
   }

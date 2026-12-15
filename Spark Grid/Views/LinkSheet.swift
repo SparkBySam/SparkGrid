@@ -83,7 +83,8 @@ struct LinkSheet: View {
       },
       content: {
         SparkSegmentedPicker(
-          selection: $mode, options: Mode.allCases.map { ($0, $0.rawValue) }, equalWidths: true)
+          selection: $mode, options: Mode.allCases.map { ($0, $0.localizedName) }, equalWidths: true
+        )
         SparkDialogGroup {
           SparkDialogRow(label: "Text") {
             TextField(isFormulaCell ? "The cell's formula stays" : "Shown in the cell", text: $text)
@@ -131,10 +132,13 @@ struct LinkSheet: View {
   private var hint: String {
     switch mode {
     case .web:
-      return "Command-click the cell to open the link."
+      return String(localized: "Command-click the cell to open the link.")
     case .place:
-      if !place.isEmpty, !placeIsValid { return "No sheet, cell or name by that name." }
-      return "A cell, a range or a defined name. Command-click the cell to go there."
+      if !place.isEmpty, !placeIsValid {
+        return String(localized: "No sheet, cell or name by that name.")
+      }
+      return String(
+        localized: "A cell, a range or a defined name. Command-click the cell to go there.")
     }
   }
 

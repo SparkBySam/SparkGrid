@@ -98,33 +98,45 @@ extension WorkbookDocument {
     }
   }
 
-  /// Makes a pivot table of `source` on a new sheet "Pivot n", shows it, and returns it, ready
-  /// for its fields. One Undo step.
-  func createPivot(from source: CellRange, undoManager: UndoManager?) -> SheetPivot? {
-    let sourceSheet = activeSheet.name
+  /// A pivot table of `source`, not yet in the workbook: `addPivot` puts it on a new sheet once
+  /// its fields are chosen, so Cancel leaves no empty "Pivot n" sheet (1.10 bug hunt, Dec 8).
+  func newPivot(from source: CellRange) -> SheetPivot {
+    SheetPivot(
+      name: "PivotTable\(nextPivotNumber)", sourceSheet: activeSheet.name, sourceRange: source,
+      anchor: CellAddress(row: 2, col: 0), definition: PivotDefinition())
+  }
+
+  private var nextPivotNumber: Int {
     let used = Set(workbook.sheets.map { $0.name.lowercased() })
     var number = 1
     while used.contains("pivot \(number)") { number += 1 }
+    return number
+  }
+
+  /// Puts `pivot` (from `newPivot`) on a new sheet "Pivot n", drawn with `definition`, and shows
+  /// it. One Undo step. False when the sheet can't be made.
+  @discardableResult
+  func addPivot(_ pivot: SheetPivot, definition: PivotDefinition, undoManager: UndoManager?)
+    -> Bool
+  {
     var copy = workbook
-    guard commands.apply(id: "sheet.add", arguments: [:], to: &copy).ok else { return nil }
+    guard commands.apply(id: "sheet.add", arguments: [:], to: &copy).ok else { return false }
     let index = copy.sheets.count - 1
     guard
       commands.apply(
         id: "sheet.rename",
-        arguments: ["sheet": copy.sheets[index].name, "name": "Pivot \(number)"],
+        arguments: ["sheet": copy.sheets[index].name, "name": "Pivot \(nextPivotNumber)"],
         to: &copy
       ).ok
-    else { return nil }
-    let pivot = SheetPivot(
-      name: "PivotTable\(number)", sourceSheet: sourceSheet, sourceRange: source,
-      anchor: CellAddress(row: 2, col: 0), definition: PivotDefinition())
+    else { return false }
     copy.sheets[index].fileExtras.sparkPivots.append(pivot)
     copy.sheets[index].setCell(
       Cell(raw: "Choose fields with Data › Edit PivotTable."), at: .origin)
     copy.activeSheetIndex = index
+    draw(pivot.id, definition: definition, in: &copy)
     replaceRebuilding(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("PivotTable")
-    return pivot
+    undoManager?.setActionName(String(localized: "PivotTable"))
+    return true
   }
 
   /// Works out `pivot` with `definition` and draws it in place of what it drew before, bold where
@@ -133,7 +145,7 @@ extension WorkbookDocument {
     var copy = workbook
     guard draw(id, definition: definition, in: &copy) else { return }
     replaceRebuilding(with: copy, undoManager: undoManager)
-    undoManager?.setActionName("PivotTable")
+    undoManager?.setActionName(String(localized: "PivotTable"))
   }
 
   /// Draws one pivot table into `book`'s active sheet; false when it isn't there.
@@ -189,7 +201,7 @@ extension WorkbookDocument {
     var skipped: [String] = []
     let linked = Set(copy.activeSheet.fileExtras.sparkPivots.compactMap(\.linkedFilePivot))
     for part in copy.activeSheet.fileExtras.pivotTables {
-      let name = ExcelPivotReader.name(of: part.xml) ?? "A pivot table"
+      let name = ExcelPivotReader.name(of: part.xml) ?? String(localized: "A pivot table")
       if linked.contains(name) { continue }
       guard let cache = copy.pivotCaches.first(where: { $0.cacheID == part.cacheID }) else {
         skipped.append("\(name): \(ExcelPivotReader.Unsupported.noSource.reason)")
@@ -215,7 +227,7 @@ extension WorkbookDocument {
     }
     if copy != workbook {
       replaceRebuilding(with: copy, undoManager: undoManager)
-      undoManager?.setActionName("Refresh PivotTable")
+      undoManager?.setActionName(String(localized: "Refresh PivotTable"))
     }
     return skipped
   }

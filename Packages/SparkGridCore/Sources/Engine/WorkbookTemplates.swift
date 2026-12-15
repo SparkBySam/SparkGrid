@@ -288,7 +288,7 @@ nonisolated struct TemplateBuilder {
 
     row(
       "A22", ["Left over", "=B8-B20", "=C8-C20", "=C22-B22"],
-      formats: [CellFormat(bold: true, fillColor: tint), total(money), total(money), total(money)])
+      formats: [totalLabel, total(money), total(money), total(money)])
     // Over budget shows in red.
     highlight("D6:D20", formula: "=D6<0", Self.overdueText)
     widths([170, 100, 100, 100])

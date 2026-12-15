@@ -114,12 +114,71 @@ extension SpreadsheetViewModel {
     notifyGridRefresh()
   }
 
+  /// Moves whole columns `from..<from+count` to sit before column `to` (counted before the
+  /// move); those between close up behind them, so nothing is replaced. Dragging selected
+  /// columns by their headers, or by their border with Shift, does this (asked for by a
+  /// customer, Dec 10: "in Excel you Shift-drag columns to insert them elsewhere").
+  func moveWholeColumns(from: Int, count: Int, to: Int) {
+    moveWhole(.column, from: from, count: count, to: to)
+  }
+
+  /// Moves whole rows, as `moveWholeColumns` moves columns.
+  func moveWholeRows(from: Int, count: Int, to: Int) {
+    moveWhole(.row, from: from, count: count, to: to)
+  }
+
+  private func moveWhole(_ axis: SelectionAxis, from: Int, count: Int, to: Int) {
+    commitEditIfNeeded()
+    guard let move = AxisMove(from: from, count: count, to: to) else { return }
+    let isRow = axis == .row
+    let snapshot = workbook
+    let moved = applyCommand(
+      isRow ? "sheet.moveRows" : "sheet.moveColumns",
+      [
+        "sheet": activeSheet.name, "index": String(from), "count": String(count),
+        "to": String(to),
+      ],
+      incremental: false)
+    guard moved else {
+      // Protection says why itself; anything else is a merged cell or a table in the way.
+      if protectionNotice == nil { explainRefusedMove(rows: isRow) }
+      return
+    }
+    registerWorkbookStructureUndo(before: snapshot, action: isRow ? "Move Rows" : "Move Columns")
+    let first = move.destination
+    if isRow {
+      selectRows(from: first, to: first + count - 1)
+    } else {
+      selectColumns(from: first, to: first + count - 1)
+    }
+    // No scroll: the drop point is on screen, and revealing whole columns would scroll to
+    // their last row.
+    notifyGridRefresh()
+  }
+
+  private func explainRefusedMove(rows: Bool) {
+    let alert = NSAlert()
+    alert.messageText =
+      rows
+      ? String(localized: "These rows can't be moved there.")
+      : String(localized: "These columns can't be moved there.")
+    alert.informativeText = String(
+      localized:
+        "The move would split a merged cell or a table, or change the order of a table's columns.")
+    if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+      alert.beginSheetModal(for: window)
+    } else {
+      alert.runModal()
+    }
+  }
+
   private func confirmReplacingCells(then answer: @escaping (Bool) -> Void) {
     let alert = NSAlert()
-    alert.messageText = "Replace the cells already there?"
-    alert.informativeText = "The cells you are moving onto have contents. Moving replaces them."
-    alert.addButton(withTitle: "Replace")
-    alert.addButton(withTitle: "Cancel")
+    alert.messageText = String(localized: "Replace the cells already there?")
+    alert.informativeText = String(
+      localized: "The cells you are moving onto have contents. Moving replaces them.")
+    alert.addButton(withTitle: String(localized: "Replace"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
     // The workbook's window, also when another app is in front.
     if let window = NSApp.keyWindow ?? NSApp.mainWindow {
       alert.beginSheetModal(for: window) { answer($0 == .alertFirstButtonReturn) }

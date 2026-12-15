@@ -63,19 +63,20 @@ public enum CellFormatRenderer {
       return rendered
     }
     let places = format.decimalPlaces ?? decimalPlaces(for: format.numberFormat)
+    let marks = NumberMarks.display
     switch format.numberFormat {
     case .general:
-      return raw
+      return marks.localizedPlainNumber(raw)
     case .number:
-      return formatNumber(number, places: places)
+      return marks.localized(formatNumber(number, places: places))
     case .currency:
-      return formatCurrency(number, places: places)
+      return marks.localized(formatCurrency(number, places: places))
     case .percent:
       // parseNumber strips `%`; recover Excel fraction semantics when raw was a percent literal.
       let value = trimmed.hasSuffix("%") ? number / 100 : number
-      return formatPercent(value, places: places)
+      return marks.localized(formatPercent(value, places: places))
     case .scientific:
-      return String(format: "%.\(places)e", number)
+      return marks.localized(String(format: "%.\(places)e", number))
     case .date, .time:
       return raw
     }
@@ -112,22 +113,23 @@ public enum CellFormatRenderer {
         }
         return format
       }()
-      guard let resolvedFormat else { return value.displayString }
+      let marks = NumberMarks.display
+      guard let resolvedFormat else { return marks.localizedPlainNumber(value.displayString) }
       if let rendered = renderedFormat(number, resolvedFormat) {
         return rendered
       }
       let places = resolvedFormat.decimalPlaces ?? decimalPlaces(for: resolvedFormat.numberFormat)
       switch resolvedFormat.numberFormat {
       case .general:
-        return value.displayString
+        return marks.localizedPlainNumber(value.displayString)
       case .number:
-        return formatNumber(number, places: places)
+        return marks.localized(formatNumber(number, places: places))
       case .currency:
-        return formatCurrency(number, places: places)
+        return marks.localized(formatCurrency(number, places: places))
       case .percent:
-        return formatPercent(number, places: places)
+        return marks.localized(formatPercent(number, places: places))
       case .scientific:
-        return String(format: "%.\(places)e", number)
+        return marks.localized(String(format: "%.\(places)e", number))
       case .date:
         return formatDate(number)
       case .time:
@@ -264,6 +266,7 @@ public enum CellFormatRenderer {
       )
       return
     }
+    let text = onOneLine(text)
     if Self.showsEllipsis(resolved) {
       TextLayoutCache.drawTruncated(
         text,
@@ -417,11 +420,24 @@ public enum CellFormatRenderer {
     if resolved.wrapText || resolved.textRotation != 0 || resolved.isStackedVertically {
       return measuredWidth(for: text, format: format)
     }
+    let text = onOneLine(text)
     let font = font(for: resolved)
     if let width = GlyphAdvances.shared.width(of: text, font: font) {
       return width
     }
     return measuredWidth(for: text, format: format)
+  }
+
+  /// Text with line breaks, in a cell that does not wrap, drawn on one line: each break shows
+  /// as a space. A memo "line one⏎line two" drew as "line oneline two" (1.10 bug hunt round two,
+  /// Dec 8). Wrapped cells show the lines.
+  public static func onOneLine(_ text: String) -> String {
+    guard text.utf8.contains(where: { $0 == 10 || $0 == 13 }) else { return text }
+    return
+      text
+      .replacingOccurrences(of: "\r\n", with: " ")
+      .replacingOccurrences(of: "\r", with: " ")
+      .replacingOccurrences(of: "\n", with: " ")
   }
 
   public static func measuredHeight(for text: String, format: CellFormat?) -> CGFloat {
@@ -603,8 +619,28 @@ public enum CellFormatRenderer {
     String(format: "%.\(places)f", value)
   }
 
+  /// `$1,250.00`, and `-$75.25` for a negative, as other spreadsheet apps show the Currency
+  /// format (it showed `$1250.00` and `$-75.25` until 1.10).
   private static func formatCurrency(_ value: Double, places: Int) -> String {
-    "$" + String(format: "%.\(places)f", value)
+    let digits = String(format: "%.\(max(0, min(places, 30)))f", abs(value))
+    let rounded = Double(digits) ?? abs(value)
+    let sign = value < 0 && rounded != 0 ? "-" : ""
+    return sign + "$" + groupedThousands(digits)
+  }
+
+  /// `1234567.50` → `1,234,567.50`. Text that isn't plain digits comes back unchanged.
+  static func groupedThousands(_ digits: String) -> String {
+    let parts = digits.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+    guard let whole = parts.first, !whole.isEmpty, whole.allSatisfy({ $0.isASCII && $0.isNumber })
+    else {
+      return digits
+    }
+    var grouped = ""
+    for (index, digit) in whole.enumerated() {
+      if index > 0, (whole.count - index) % 3 == 0 { grouped.append(",") }
+      grouped.append(digit)
+    }
+    return parts.count > 1 ? grouped + "." + parts[1] : grouped
   }
 
   private static func formatPercent(_ value: Double, places: Int) -> String {

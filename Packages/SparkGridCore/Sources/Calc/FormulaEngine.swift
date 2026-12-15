@@ -931,6 +931,15 @@ public final class FormulaEngine {
         lookupTableCache.invalidate(sheetName: activeSheetName, address: address)
       }
     }
+    // Range reads take a stored result first. A cell about to be calculated again must not
+    // give its old one: SUM(B1:C1) typed into B1 read B1's earlier 0 and showed 6, not
+    // #CYCLE! (found by the command fuzzer, Dec 14).
+    let activeKey = sheetKey(sheet.name)
+    if recalculatedSheetValues[activeKey] != nil {
+      for address in seen {
+        recalculatedSheetValues[activeKey]?.removeValue(forKey: address)
+      }
+    }
     var before: [CellAddress: CellValue] = [:]
     var absent: Set<CellAddress> = []
     before.reserveCapacity(seen.count)
@@ -940,6 +949,15 @@ public final class FormulaEngine {
       } else {
         absent.insert(address)
       }
+    }
+    // A range read takes a formula's stored value when it has one. A formula about to run again
+    // gives none, so the read calculates it and a loop through the range is found: with
+    // A1 = SUM(A3:D3), typing =A1 in C3 showed 0 in both until the file was opened again
+    // (found by the command fuzzer, Dec 14).
+    for address in seen where formulaAST[address] != nil {
+      valueCache.removeValue(forKey: address)
+      aggregateRangeCache.invalidate(sheetName: activeSheetName, address: address)
+      lookupTableCache.invalidate(sheetName: activeSheetName, address: address)
     }
     recalculate(addresses: seen, sheet: sheet)
     recordFreshFormulaValues(seen, sheet: sheet)

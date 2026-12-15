@@ -63,17 +63,20 @@ struct SpreadsheetPrintPagePreview: View {
       }
     }
     .overlay(alignment: .topLeading) {
-      Text("Total: \(pageCount) \(pageCount == 1 ? "page" : "pages")")
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(Color.primary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.95), in: Capsule())
-        .overlay {
-          Capsule().stroke(Color.secondary.opacity(0.28), lineWidth: 1)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
+      Text(
+        pageCount == 1
+          ? String(localized: "Total: 1 page") : String(localized: "Total: \(pageCount) pages")
+      )
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(Color.primary)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 6)
+      .background(Color(nsColor: .windowBackgroundColor).opacity(0.95), in: Capsule())
+      .overlay {
+        Capsule().stroke(Color.secondary.opacity(0.28), lineWidth: 1)
+      }
+      .padding(.horizontal, 20)
+      .padding(.top, 12)
     }
     .onChange(of: content.renderToken) { _, _ in
       currentPage = 1

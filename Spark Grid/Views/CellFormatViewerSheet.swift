@@ -136,6 +136,28 @@ struct CellFormatViewerSheet: View {
         .foregroundStyle(SparkStyle.secondaryLabel)
     case .number, .currency, .percent, .scientific:
       SparkDialogGroup {
+        if draft.category == .currency {
+          // € before or after the number, as the region writes it (Dec 9).
+          SparkDialogRow(label: "Symbol") {
+            Picker("Symbol", selection: $draft.currency.symbol) {
+              ForEach(draft.currencyChoices, id: \.self) {
+                Text(CellFormatDraft.currencyName($0)).tag($0)
+              }
+            }
+            .labelsHidden()
+            .fixedSize()
+          }
+          SparkDialogDivider()
+          SparkDialogRow(label: "Position") {
+            Picker("Position", selection: $draft.currency.after) {
+              Text("Before the number").tag(false)
+              Text("After the number").tag(true)
+            }
+            .labelsHidden()
+            .fixedSize()
+          }
+          SparkDialogDivider()
+        }
         SparkDialogRow(label: "Decimal places") {
           Stepper(value: $draft.decimals, in: 0...10) {
             Text("\(draft.decimals)")
@@ -337,7 +359,7 @@ private struct CellFormatCodeField: NSViewRepresentable {
   func makeNSView(context: Context) -> CellFormatCodeTextField {
     let field = CellFormatCodeTextField()
     field.stringValue = text
-    field.placeholderString = "#,##0.00;(#,##0.00);0;@"
+    field.placeholderString = String(localized: "#,##0.00;(#,##0.00);0;@")
     field.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
     field.isBezeled = true
     field.bezelStyle = .roundedBezel

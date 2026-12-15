@@ -24,6 +24,18 @@ extension Cell {
     }
   }
 
+  /// `editableText` with the numbers written as the grid shows them (`NumberMarks.display`):
+  /// `1234,5` and `29,8%` on a French Mac. Typing it back reads the same value.
+  public var shownEditableText: String {
+    let text = editableText
+    let marks = NumberMarks.display
+    guard !marks.isStandard, isText != true, !raw.hasPrefix("="), Double(raw) != nil else {
+      return text
+    }
+    if text.hasSuffix("%") { return marks.localizedPlainNumber(String(text.dropLast())) + "%" }
+    return marks.localizedPlainNumber(text)
+  }
+
   private static let posix = Locale(identifier: "en_US_POSIX")
 
   private static let dateFormatter: DateFormatter = {

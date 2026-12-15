@@ -106,6 +106,32 @@ extension XLSXCodec {
   }
 
   /// Sheet states and pivot caches from `xl/workbook.xml`.
+  /// Each `<dxf>` element of `styles.xml`, as written, in order. An empty `<dxf/>` counts too, so
+  /// the numbers stay the same.
+  public static func differentialFormatElements(in styles: String) -> [String] {
+    guard
+      let list = styles.range(
+        of: #"<(?:\w+:)?dxfs\b[^>]*>[\s\S]*?</(?:\w+:)?dxfs>"#, options: .regularExpression)
+    else { return [] }
+    let block = String(styles[list])
+    guard
+      let regex = try? NSRegularExpression(
+        pattern: #"<((?:\w+:)?dxf)\b[^>]*?/>|<((?:\w+:)?dxf)\b[^>]*>[\s\S]*?</\2>"#)
+    else { return [] }
+    let ns = block as NSString
+    return regex.matches(in: block, range: NSRange(location: 0, length: ns.length)).map {
+      unprefixed(ns.substring(with: $0.range))
+    }
+  }
+
+  /// `<x:dxf><x:font>…` as `<dxf><font>…`: Spark Grid writes styles.xml with the spreadsheet
+  /// namespace as the default, so a prefix kept from the file would be undeclared and other
+  /// apps would offer to repair the file (Dec 14). Everything in a `<dxf>` is in that namespace.
+  static func unprefixed(_ element: String) -> String {
+    element.replacingOccurrences(
+      of: #"<(/?)[A-Za-z_][\w.-]*:"#, with: "<$1", options: .regularExpression)
+  }
+
   static func importWorkbookExtras(into workbook: inout Workbook, package: (String) -> Data?) {
     guard let data = package("xl/workbook.xml"), let xml = String(data: data, encoding: .utf8)
     else { return }
@@ -126,6 +152,10 @@ extension XLSXCodec {
       workbook.sheets[workbook.activeSheetIndex].isHidden
     {
       workbook.activeSheetIndex = first
+    }
+
+    if let styles = package("xl/styles.xml").flatMap({ String(data: $0, encoding: .utf8) }) {
+      workbook.xlsxDifferentialFormatsXML = differentialFormatElements(in: styles)
     }
 
     let caches = tagAttributes(in: xml, localName: "pivotCache")

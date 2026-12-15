@@ -4,8 +4,8 @@ import SwiftUI
 /// templates, chart kinds, trendlines, sparkline kinds, alert styles and other choices whose
 /// names alone don't say what they do (Sam, Nov 20: "can we get some i's").
 struct SparkInfoButton: View {
-  let title: String
-  let text: String
+  let title: LocalizedStringKey
+  let text: LocalizedStringKey
   var size: CGFloat = 13
   @State private var showing = false
 
@@ -19,7 +19,7 @@ struct SparkInfoButton: View {
     }
     .buttonStyle(.plain)
     .help(text)
-    .accessibilityLabel("About \(title)")
+    .accessibilityLabel(Text("About \(Text(title))"))
     .popover(isPresented: $showing, arrowEdge: .bottom) {
       VStack(alignment: .leading, spacing: 6) {
         Text(title)

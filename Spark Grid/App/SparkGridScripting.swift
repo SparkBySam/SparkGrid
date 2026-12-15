@@ -11,7 +11,7 @@ enum WorkbookScripting {
   /// A workbook's name as a script names it: its file name, the Numbers document it came from,
   /// or Untitled.
   static func name(of store: SpreadsheetDocumentStore) -> String {
-    store.fileURL?.lastPathComponent ?? store.importedName ?? "Untitled"
+    store.fileURL?.lastPathComponent ?? store.importedName ?? String(localized: "Untitled")
   }
 
   /// The workbook `name` names, with or without its extension, or the front one.
@@ -19,7 +19,7 @@ enum WorkbookScripting {
     let open = WorkbookWindows.shared.allStores
     guard let name = name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else {
       guard let front = WorkbookWindows.shared.frontStore else {
-        throw ScriptFailure("No workbook is open.")
+        throw ScriptFailure(String(localized: "No workbook is open."))
       }
       return front
     }
@@ -29,14 +29,16 @@ enum WorkbookScripting {
       return full.caseInsensitiveCompare(name) == .orderedSame
         || bare.caseInsensitiveCompare(name) == .orderedSame
     }
-    guard let found else { throw ScriptFailure("No open workbook is named “\(name)”.") }
+    guard let found else {
+      throw ScriptFailure(String(localized: "No open workbook is named “\(name)”."))
+    }
     return found
   }
 
   /// The window's view model: what the grid shows, with every edit in it.
   static func viewModel(of store: SpreadsheetDocumentStore) throws -> SpreadsheetViewModel {
     guard !store.showsStartScreen else {
-      throw ScriptFailure("The window shows the start screen, not a workbook.")
+      throw ScriptFailure(String(localized: "The window shows the start screen, not a workbook."))
     }
     return store.attachedViewModel()
   }
@@ -104,9 +106,9 @@ final class SGOpenCommand: SparkGridScriptCommand {
     case let list as [Any]: urls = list.compactMap { $0 as? URL }
     default: urls = []
     }
-    guard !urls.isEmpty else { throw ScriptFailure("Give a file to open.") }
+    guard !urls.isEmpty else { throw ScriptFailure(String(localized: "Give a file to open.")) }
     guard let delegate = SparkGridAppDelegate.current else {
-      throw ScriptFailure("Spark Grid is still starting.")
+      throw ScriptFailure(String(localized: "Spark Grid is still starting."))
     }
     delegate.application(NSApp, open: urls)
     return nil
@@ -126,7 +128,7 @@ final class SGCellValueCommand: SparkGridScriptCommand {
   @MainActor
   override func run() throws -> Any? {
     guard let cell = directParameter as? String else {
-      throw ScriptFailure("Name a cell, such as B2.")
+      throw ScriptFailure(String(localized: "Name a cell, such as B2."))
     }
     let store = try WorkbookScripting.store(named: text("workbook"))
     let viewModel = try WorkbookScripting.viewModel(of: store)
@@ -145,9 +147,11 @@ final class SGPutValueCommand: SparkGridScriptCommand {
   @MainActor
   override func run() throws -> Any? {
     guard let value = directParameter as? String else {
-      throw ScriptFailure("Give the value to put, such as 1200 or =SUM(B2:B9).")
+      throw ScriptFailure(String(localized: "Give the value to put, such as 1200 or =SUM(B2:B9)."))
     }
-    guard let cell = text("cell") else { throw ScriptFailure("Name a cell, such as B2.") }
+    guard let cell = text("cell") else {
+      throw ScriptFailure(String(localized: "Name a cell, such as B2."))
+    }
     let store = try WorkbookScripting.store(named: text("workbook"))
     let viewModel = try WorkbookScripting.viewModel(of: store)
     let place = try WorkbookShortcuts.locate(cell, in: viewModel.workbook)
@@ -166,7 +170,9 @@ final class SGSaveWorkbookCommand: SparkGridScriptCommand {
     let store = try WorkbookScripting.store(named: text("workbook"))
     guard store.fileURL != nil else {
       throw ScriptFailure(
-        "“\(WorkbookScripting.name(of: store))” has no file yet. Save it once in Spark Grid.")
+        String(
+          localized:
+            "“\(WorkbookScripting.name(of: store))” has no file yet. Save it once in Spark Grid."))
     }
     try store.save()
     return nil
@@ -178,7 +184,8 @@ final class SGExportWorkbookCommand: SparkGridScriptCommand {
   @MainActor
   override func run() throws -> Any? {
     guard let destination = evaluatedArguments?["destination"] as? URL else {
-      throw ScriptFailure("Give a file to write, such as POSIX file \"/Users/me/Report.pdf\".")
+      throw ScriptFailure(
+        String(localized: "Give a file to write, such as POSIX file \"/Users/me/Report.pdf\"."))
     }
     let store = try WorkbookScripting.store(named: text("workbook"))
     let viewModel = try WorkbookScripting.viewModel(of: store)
@@ -197,7 +204,9 @@ final class SGExportWorkbookCommand: SparkGridScriptCommand {
       try data.write(to: destination, options: .atomic)
     } catch {
       throw ScriptFailure(
-        "Spark Grid couldn’t write \(destination.path): \(error.localizedDescription)")
+        String(
+          localized: "Spark Grid couldn’t write \(destination.path): \(error.localizedDescription)")
+      )
     }
     return nil
   }
@@ -216,7 +225,8 @@ extension WorkbookScripting {
   ) {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let expr = try? FormulaParser.parse("=" + trimmed) else {
-      throw ScriptFailure("“\(text)” isn’t a range. Use one such as A1:C9, or Sales!A1:C9.")
+      throw ScriptFailure(
+        String(localized: "“\(text)” isn’t a range. Use one such as A1:C9, or Sales!A1:C9."))
     }
     let start: FormulaRef
     let end: FormulaRef
@@ -228,10 +238,12 @@ extension WorkbookScripting {
       start = a
       end = a
     default:
-      throw ScriptFailure("“\(text)” isn’t a range. Use one such as A1:C9, or Sales!A1:C9.")
+      throw ScriptFailure(
+        String(localized: "“\(text)” isn’t a range. Use one such as A1:C9, or Sales!A1:C9."))
     }
     guard !start.isRowOpen, !start.isColOpen, !end.isRowOpen, !end.isColOpen else {
-      throw ScriptFailure("Give the range’s rows and columns, such as A1:C9 rather than A:C.")
+      throw ScriptFailure(
+        String(localized: "Give the range’s rows and columns, such as A1:C9 rather than A:C."))
     }
     let sheet = try WorkbookShortcuts.sheetIndex(start.sheet ?? end.sheet, in: workbook)
     let range = CellRange(
@@ -239,7 +251,8 @@ extension WorkbookScripting {
       end: CellAddress(row: max(start.row, end.row), col: max(start.col, end.col)))
     let cells = (range.end.row - range.start.row + 1) * (range.end.col - range.start.col + 1)
     guard cells <= maxCells else {
-      throw ScriptFailure("That range has \(cells) cells; ask for \(maxCells) or fewer at a time.")
+      throw ScriptFailure(
+        String(localized: "That range has \(cells) cells; ask for \(maxCells) or fewer at a time."))
     }
     return (sheet, range)
   }
@@ -298,7 +311,9 @@ extension WorkbookScripting {
     }
     guard let value, let list = items(value), !list.isEmpty else {
       throw ScriptFailure(
-        "Give the values as a list of rows, such as {{\"Name\", \"Total\"}, {\"Ann\", 120}}.")
+        String(
+          localized:
+            "Give the values as a list of rows, such as {{\"Name\", \"Total\"}, {\"Ann\", 120}}."))
     }
     if list.allSatisfy({ items($0) != nil }) {
       return list.map { (items($0) ?? []).map(text) }
@@ -322,7 +337,7 @@ final class SGRangeValuesCommand: SparkGridScriptCommand {
   @MainActor
   override func run() throws -> Any? {
     guard let rangeText = directParameter as? String else {
-      throw ScriptFailure("Name a range, such as A1:C9.")
+      throw ScriptFailure(String(localized: "Name a range, such as A1:C9."))
     }
     let store = try WorkbookScripting.store(named: text("workbook"))
     let viewModel = try WorkbookScripting.viewModel(of: store)
@@ -347,7 +362,7 @@ final class SGRangeFormulasCommand: SparkGridScriptCommand {
   @MainActor
   override func run() throws -> Any? {
     guard let rangeText = directParameter as? String else {
-      throw ScriptFailure("Name a range, such as A1:C9.")
+      throw ScriptFailure(String(localized: "Name a range, such as A1:C9."))
     }
     let store = try WorkbookScripting.store(named: text("workbook"))
     let viewModel = try WorkbookScripting.viewModel(of: store)
@@ -368,7 +383,7 @@ final class SGPutValuesCommand: SparkGridScriptCommand {
   override func run() throws -> Any? {
     let rows = try WorkbookScripting.rows(from: directParameter)
     guard let cellText = text("cell") else {
-      throw ScriptFailure("Name the first cell, such as B2.")
+      throw ScriptFailure(String(localized: "Name the first cell, such as B2."))
     }
     let store = try WorkbookScripting.store(named: text("workbook"))
     let viewModel = try WorkbookScripting.viewModel(of: store)
@@ -376,7 +391,9 @@ final class SGPutValuesCommand: SparkGridScriptCommand {
     let count = rows.reduce(0) { $0 + $1.count }
     guard count <= WorkbookScripting.maxCells else {
       throw ScriptFailure(
-        "That is \(count) cells; put \(WorkbookScripting.maxCells) or fewer at a time.")
+        String(
+          localized: "That is \(count) cells; put \(WorkbookScripting.maxCells) or fewer at a time."
+        ))
     }
     WorkbookScripting.onSheet(place.sheet, of: viewModel) {
       viewModel.pasteGrid(
@@ -411,7 +428,7 @@ final class SGAddSheetCommand: SparkGridScriptCommand {
     let before = viewModel.workbook.sheets.count
     viewModel.addSheet()
     guard viewModel.workbook.sheets.count > before else {
-      throw ScriptFailure("Spark Grid couldn’t add a sheet to this workbook.")
+      throw ScriptFailure(String(localized: "Spark Grid couldn’t add a sheet to this workbook."))
     }
     let index = viewModel.workbook.activeSheetIndex
     if let wanted = (directParameter as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),

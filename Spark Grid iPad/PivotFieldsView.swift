@@ -7,6 +7,10 @@ struct PivotFieldsView: View {
   @ObservedObject var document: WorkbookDocument
   let pivot: SheetPivot
   var undoManager: UndoManager?
+  /// A pivot from `WorkbookDocument.newPivot`, not yet in the workbook: Update adds it on a new
+  /// sheet and calls `onAdded`; Cancel leaves the workbook as it was.
+  var isNew = false
+  var onAdded: () -> Void = {}
 
   @Environment(\.dismiss) private var dismiss
   @State private var definition: PivotDefinition
@@ -21,7 +25,12 @@ struct PivotFieldsView: View {
     var id: String { rawValue }
   }
 
-  init(document: WorkbookDocument, pivot: SheetPivot, undoManager: UndoManager?) {
+  init(
+    document: WorkbookDocument, pivot: SheetPivot, undoManager: UndoManager?,
+    isNew: Bool = false, onAdded: @escaping () -> Void = {}
+  ) {
+    self.isNew = isNew
+    self.onAdded = onAdded
     self.document = document
     self.pivot = pivot
     self.undoManager = undoManager
@@ -41,7 +50,7 @@ struct PivotFieldsView: View {
               Spacer()
               Menu {
                 ForEach(Area.allCases) { area in
-                  Button("Add to \(area.rawValue)") { add(index, to: area) }
+                  Button("Add to \(area.localizedName)") { add(index, to: area) }
                 }
               } label: {
                 Image(systemName: "plus.circle").imageScale(.large)
@@ -55,7 +64,7 @@ struct PivotFieldsView: View {
           Text("From \(pivot.sourceSheet) \(pivot.sourceRange.a1Label).")
         }
         ForEach(Area.allCases) { area in
-          Section(area.rawValue) {
+          Section(area.localizedName) {
             let entries = entries(area)
             if entries.isEmpty {
               Text("Add a field with +").foregroundStyle(.secondary)
@@ -76,7 +85,13 @@ struct PivotFieldsView: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button("Update") {
-            document.applyPivot(pivot.id, definition: definition, undoManager: undoManager)
+            if isNew {
+              if document.addPivot(pivot, definition: definition, undoManager: undoManager) {
+                onAdded()
+              }
+            } else {
+              document.applyPivot(pivot.id, definition: definition, undoManager: undoManager)
+            }
             dismiss()
           }
         }
@@ -128,7 +143,7 @@ struct PivotFieldsView: View {
   }
 
   private func name(_ field: Int) -> String {
-    fields.indices.contains(field) ? fields[field] : "Column \(field + 1)"
+    fields.indices.contains(field) ? fields[field] : String(localized: "Column \(field + 1)")
   }
 
   @ViewBuilder

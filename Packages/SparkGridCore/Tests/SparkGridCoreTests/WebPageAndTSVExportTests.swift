@@ -48,7 +48,7 @@ final class WebPageAndTSVExportTests: XCTestCase {
     XCTAssertTrue(html.contains("&lt;Title&gt;"))
     XCTAssertTrue(html.contains("colspan=\"3\""))
     XCTAssertTrue(html.contains("font-weight:bold"))
-    XCTAssertTrue(html.contains("$2468.00"), html)
+    XCTAssertTrue(html.contains("$2,468.00"), html)
     XCTAssertFalse(html.contains("=B2*2"))
     XCTAssertFalse(html.contains("Secret"))
   }

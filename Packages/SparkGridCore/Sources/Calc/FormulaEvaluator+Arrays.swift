@@ -88,6 +88,8 @@ extension FormulaEvaluator {
       if arrayFunctionNames.contains(plain) { return true }
       // `=LEN(D1:D8)` and `=ROW(B1:B8)` give a value for each cell.
       if plain == "ROW" || plain == "COLUMN", case .range = args.first { return true }
+      // `=CHOOSE({1,2},B2:B9,A2:A9)` is a two-column table (`arrayCHOOSE`).
+      if plain == "CHOOSE", let first = args.first, givesArray(first) { return true }
       // `=B1:INDEX(B:B,5)` spills like a range.
       if plain == FormulaExpr.rangeOperatorFunction { return true }
       // ISFORMULA of a range gives an answer for each cell; CELL("width") the width and whether
@@ -159,6 +161,8 @@ extension FormulaEvaluator {
         return true
       }
       if plain == "ROW" || plain == "COLUMN", case .range = args.first { return true }
+      // CHOOSE({1,2},…) picks from its choices place by place (`arrayCHOOSE`).
+      if plain == "CHOOSE", let first = args.first, givesArray(first) { return true }
       if let slots = criteriaSlots(plain, count: args.count) {
         return slots.contains { givesArray(args[$0]) }
       }
@@ -332,6 +336,7 @@ extension FormulaEvaluator {
         if let numbers = rowOrColumnNumbers(rawName, args) { return numbers }
         return ArrayResult(evaluate(expr))
       case let name:
+        if name == "CHOOSE", let chosen = arrayCHOOSE(args) { return chosen }
         if let answers = criteriaLifted(rawName, name, args) { return answers }
         if Self.liftedFunctionNames.contains(name), args.contains(where: Self.givesArray) {
           return liftedCall(rawName, args)
@@ -365,6 +370,58 @@ extension FormulaEvaluator {
     if let range = spillReferenceRange(args) { return evaluateArray(range) }
     if args.count == 1, case .error(let error) = args[0] { return ArrayResult(.error(error)) }
     return ArrayResult(.error(.ref))
+  }
+
+  /// CHOOSE with a list of choices, such as CHOOSE({1,2},B2:B9,A2:A9): each place takes its
+  /// value from the choice its number names, so the two columns become one two-column table, the
+  /// way lookups put a column on the left of another. It gave #VALUE!, so VLOOKUP, INDEX and
+  /// ROWS over it failed (1.10 bug hunt round two, F1). Nil when the index is one value.
+  private func arrayCHOOSE(_ args: [FormulaExpr]) -> ArrayResult? {
+    guard args.count >= 2 else { return nil }
+    let index = evaluateArray(args[0])
+    guard !index.isSingle else { return nil }
+    var choices: [Int: ArrayResult] = [:]
+    func choice(_ k: Int) -> ArrayResult {
+      if let known = choices[k] { return known }
+      let made = evaluateArray(resolvedExpr(args[k]))
+      choices[k] = made
+      return made
+    }
+    var rows = index.rows
+    var cols = index.cols
+    for value in index.values {
+      guard let k = value.asNumber.map({ Int($0.rounded(.down)) }), k >= 1, k < args.count
+      else { continue }
+      rows = max(rows, choice(k).rows)
+      cols = max(cols, choice(k).cols)
+    }
+    func pick(_ x: ArrayResult, _ r: Int, _ c: Int) -> CellValue? {
+      let rr = x.rows == 1 ? 0 : r
+      let cc = x.cols == 1 ? 0 : c
+      guard rr < x.rows, cc < x.cols else { return nil }
+      return x.value(row: rr, col: cc)
+    }
+    var values: [CellValue] = []
+    values.reserveCapacity(rows * cols)
+    for r in 0..<rows {
+      for c in 0..<cols {
+        guard let place = pick(index, r, c) else {
+          values.append(.error(.na))
+          continue
+        }
+        if case .error = place {
+          values.append(place)
+          continue
+        }
+        guard let k = place.asNumber.map({ Int($0.rounded(.down)) }), k >= 1, k < args.count
+        else {
+          values.append(.error(.value))
+          continue
+        }
+        values.append(pick(choice(k), r, c) ?? .error(.na))
+      }
+    }
+    return ArrayResult(rows: rows, cols: cols, values: values)
   }
 
   /// Element by element. A single value or a single row or column stretches to the other.

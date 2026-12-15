@@ -10,8 +10,8 @@ enum SpreadsheetPDFExporter {
 
     var errorDescription: String? {
       switch self {
-      case .nothingToExport: "There is nothing to export in the chosen range."
-      case .cannotCreateFile: "The PDF file could not be created."
+      case .nothingToExport: String(localized: "There is nothing to export in the chosen range.")
+      case .cannotCreateFile: String(localized: "The PDF file could not be created.")
       }
     }
   }

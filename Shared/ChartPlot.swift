@@ -24,7 +24,8 @@ struct ChartPoint: Identifiable, Equatable {
 /// How a value axis labels its numbers, from the first value cell's format.
 enum ChartValueStyle: Equatable {
   case plain
-  case currency(symbol: String)
+  /// The symbol and its side, from the cells' format: `$1.2M`, `1,2 M €`.
+  case currency(CurrencyChoice)
   case percent
 }
 
@@ -162,11 +163,25 @@ struct ImportedChartPlot: View {
 
   private var marks: [Mark] {
     series.flatMap { line in
-      line.points.map {
+      let labels = Self.positionalLabels(line.points.map(\.label))
+      return zip(line.points, labels).map { point, label in
         Mark(
-          id: "\(line.id)-\($0.id)", seriesName: seriesName(line), label: $0.label, x: $0.x,
-          value: $0.value)
+          id: "\(line.id)-\(point.id)", seriesName: seriesName(line), label: label, x: point.x,
+          value: point.value)
       }
+    }
+  }
+
+  /// Category names made distinct by place: a name used again gets zero-width spaces, which
+  /// draw as nothing. Rows with the same name (West, East, West) each keep their own bar, as
+  /// other spreadsheet apps draw them; the plot had stacked them on the first while sizing the
+  /// value axis for one row, so bars ran out of the chart (1.10 bug hunt, Dec 8).
+  static func positionalLabels(_ labels: [String]) -> [String] {
+    var seen: [String: Int] = [:]
+    return labels.map { label in
+      let count = seen[label, default: 0]
+      seen[label] = count + 1
+      return count == 0 ? label : label + String(repeating: "\u{200B}", count: count)
     }
   }
 
@@ -437,11 +452,12 @@ struct ImportedChartPlot: View {
       let name = "trend-\(line.id)"
       let color = colors.indices.contains(index) ? colors[index] : .gray
       let points = scatter ? line.points.filter { $0.x != nil } : line.points
+      let labels = Self.positionalLabels(points.map(\.label))
       let xs = scatter ? points.map { $0.x ?? 0 } : points.indices.map { Double($0 + 1) }
       guard let fit = trend.fit(x: xs, y: points.map(\.value)) else { continue }
       if trend.kind == .movingAverage {
         for (offset, average) in fit.averages.enumerated() {
-          let label = scatter ? "" : points[Int(average.x) - 1].label
+          let label = scatter ? "" : labels[Int(average.x) - 1]
           out.append(
             TrendPoint(
               id: "\(name)-\(offset)", line: name, label: label, x: average.x, y: average.y,
@@ -457,11 +473,11 @@ struct ImportedChartPlot: View {
             TrendPoint(id: "\(name)-\(step)", line: name, label: "", x: x, y: y, color: color))
         }
       } else {
-        for (offset, point) in points.enumerated() {
+        for offset in points.indices {
           guard let y = fit.value(at: xs[offset]) else { continue }
           out.append(
             TrendPoint(
-              id: "\(name)-\(offset)", line: name, label: point.label, x: xs[offset], y: y,
+              id: "\(name)-\(offset)", line: name, label: labels[offset], x: xs[offset], y: y,
               color: color))
         }
       }
@@ -597,12 +613,12 @@ struct ImportedChartPlot: View {
   {
     switch style {
     case .percent:
-      return value.formatted(.percent.precision(.fractionLength(0...2)))
-    case .currency(let symbol):
-      let digits = abs(value).formatted(.number.precision(.fractionLength(0...2)))
-      return (value < 0 ? "-" : "") + symbol + digits
+      return RegionalNumbers.shown(value * 100, decimals: 0...2) + "%"
+    case .currency(let choice):
+      let digits = RegionalNumbers.shown(abs(value), decimals: 0...2)
+      return (value < 0 ? "-" : "") + choice.place(digits)
     case .plain:
-      return value.formatted(.number.precision(.fractionLength(0...4)))
+      return RegionalNumbers.shown(value, decimals: 0...4)
     }
   }
 
@@ -659,21 +675,22 @@ struct ImportedChartPlot: View {
     -> String
   {
     if case .percent = style {
-      return value.formatted(.percent.precision(.fractionLength(0...1)))
+      return RegionalNumbers.shown(value * 100, decimals: 0...1) + "%"
     }
     let magnitude = abs(value)
     let short: String
     if magnitude >= 1_000_000_000 {
-      short = (value / 1_000_000_000).formatted(.number.precision(.fractionLength(0...1))) + "B"
+      short = RegionalNumbers.shown(value / 1_000_000_000, decimals: 0...1) + "B"
     } else if magnitude >= 1_000_000 {
-      short = (value / 1_000_000).formatted(.number.precision(.fractionLength(0...1))) + "M"
+      short = RegionalNumbers.shown(value / 1_000_000, decimals: 0...1) + "M"
     } else if magnitude >= 10_000 {
-      short = (value / 1_000).formatted(.number.precision(.fractionLength(0...1))) + "K"
+      short = RegionalNumbers.shown(value / 1_000, decimals: 0...1) + "K"
     } else {
-      short = value.formatted(.number.precision(.fractionLength(0...2)))
+      short = RegionalNumbers.shown(value, decimals: 0...2)
     }
-    if case .currency(let symbol) = style {
-      return short.hasPrefix("-") ? "-" + symbol + short.dropFirst() : symbol + short
+    if case .currency(let choice) = style {
+      return short.hasPrefix("-")
+        ? "-" + choice.place(String(short.dropFirst())) : choice.place(short)
     }
     return short
   }

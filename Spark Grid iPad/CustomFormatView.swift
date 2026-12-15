@@ -24,22 +24,22 @@ struct CustomFormatView: View {
 
   /// Common codes, as other spreadsheet apps list them.
   static let presets: [(name: String, code: String)] = [
-    ("Thousands, two decimals", "#,##0.00"),
-    ("Negative in red", "#,##0.00;[Red]-#,##0.00"),
-    ("Negative in parentheses", "#,##0.00_);(#,##0.00)"),
+    (String(localized: "Thousands, two decimals"), "#,##0.00"),
+    (String(localized: "Negative in red"), "#,##0.00;[Red]-#,##0.00"),
+    (String(localized: "Negative in parentheses"), "#,##0.00_);(#,##0.00)"),
     ("Dollars, no cents", "$#,##0"),
-    ("Accounting", "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)"),
-    ("Percent, one decimal", "0.0%"),
-    ("Thousands as K", "#,##0,\"K\""),
-    ("Millions as M", "#,##0.0,,\"M\""),
-    ("Leading zeros", "00000"),
+    (String(localized: "Accounting"), "_($* #,##0.00_);_($* (#,##0.00);_($* \"-\"??_);_(@_)"),
+    (String(localized: "Percent, one decimal"), "0.0%"),
+    (String(localized: "Thousands as K"), "#,##0,\"K\""),
+    (String(localized: "Millions as M"), "#,##0.0,,\"M\""),
+    (String(localized: "Leading zeros"), "00000"),
     ("Scientific", "0.00E+00"),
-    ("Fraction", "# ?/?"),
+    (String(localized: "Fraction"), "# ?/?"),
     ("Date, 2026-11-24", "yyyy-mm-dd"),
     ("Date, Nov 24, 2026", "mmm d, yyyy"),
-    ("Day and date", "dddd, mmmm d"),
+    (String(localized: "Day and date"), "dddd, mmmm d"),
     ("Time, 4:30 PM", "h:mm AM/PM"),
-    ("Hours over 24", "[h]:mm:ss"),
+    (String(localized: "Hours over 24"), "[h]:mm:ss"),
     ("Text", "@"),
   ]
 
@@ -63,7 +63,7 @@ struct CustomFormatView: View {
         return sample.asNumber == nil ? "1234.5" : sample.asString
       }
       return ExcelFormatCode.formatted(number, code: trimmed, fractionDigits: nil)
-        ?? "Not a format Spark Grid can show"
+        ?? String(localized: "Not a format Spark Grid can show")
     }
   }
 
@@ -84,8 +84,8 @@ struct CustomFormatView: View {
           }
         } footer: {
           Text(
-            "0 and # are digits, a comma separates thousands, and ; starts the format for "
-              + "negative numbers, then zero, then text. Empty or General goes back to General.")
+            "0 and # are digits, a comma separates thousands, and ; starts the format for negative numbers, then zero, then text. Empty or General goes back to General."
+          )
         }
         Section("Start From") {
           ForEach(Self.presets, id: \.code) { preset in

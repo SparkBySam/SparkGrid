@@ -112,6 +112,6 @@ extension WorkbookDocument {
     if let target = link.outsideTarget {
       return target.hasPrefix("mailto:") ? String(target.dropFirst(7)) : target
     }
-    return link.place.map { "Go to \($0)" } ?? "Link"
+    return link.place.map { String(localized: "Go to \($0)") } ?? String(localized: "Link")
   }
 }

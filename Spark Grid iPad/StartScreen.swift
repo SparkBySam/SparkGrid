@@ -54,7 +54,8 @@ struct StartScreen: View {
       Button("Cancel", role: .cancel) {}
       Button("Rename") {
         if let item = renaming, !library.rename(item, to: renameText) {
-          problem = "There's already a file named \(renameText), or the name is empty."
+          problem = String(
+            localized: "There's already a file named \(renameText), or the name is empty.")
         }
       }
     }
@@ -124,7 +125,7 @@ struct StartScreen: View {
   private var actions: some View {
     HStack(spacing: 12) {
       Button {
-        create(named: "Untitled", Workbook())
+        create(named: String(localized: "Untitled"), Workbook())
       } label: {
         Label("New Spreadsheet", systemImage: "plus")
           .font(.headline)
@@ -248,7 +249,7 @@ private struct TemplateCard: View {
       ThumbnailView(source: .template(template))
         .frame(width: 220, height: 130)
       Text(template.name).font(.subheadline.weight(.semibold))
-      Text(template.category.rawValue).font(.caption).foregroundStyle(.secondary)
+      Text(template.category.localizedName).font(.caption).foregroundStyle(.secondary)
     }
     .frame(width: 220, alignment: .leading)
     .contentShape(Rectangle())

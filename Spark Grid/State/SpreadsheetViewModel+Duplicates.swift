@@ -113,12 +113,15 @@ extension SpreadsheetViewModel {
     let scan = scanDuplicates(request)
     if request.unique {
       let count = scan.uniqueRows.count
-      return count == 0 ? "No unique rows" : "\(count) unique \(count == 1 ? "row" : "rows")"
+      if count == 1 { return String(localized: "1 unique row") }
+      return count == 0
+        ? String(localized: "No unique rows") : String(localized: "\(count) unique rows")
     }
-    guard !scan.groups.isEmpty else { return "No duplicates" }
+    guard !scan.groups.isEmpty else { return String(localized: "No duplicates") }
     let rows = scan.duplicateRowCount
     let groups = scan.groups.count
-    return "\(rows) duplicate rows in \(groups) \(groups == 1 ? "group" : "groups")"
+    if groups == 1 { return String(localized: "\(rows) duplicate rows in 1 group") }
+    return String(localized: "\(rows) duplicate rows in \(groups) groups")
   }
 
   /// Shades repeated, or one-off, values in the selection until cleared. A single cell
