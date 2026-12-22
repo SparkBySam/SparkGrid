@@ -44638,48 +44638,48 @@
         }
       }
     },
-    "Part of the Spark Suite" : {
+    "Part of Spark Sundry" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Fait partie de la Spark Suite"
+            "value" : "Fait partie de Spark Sundry"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Teil der Spark Suite"
+            "value" : "Teil von Spark Sundry"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Parte de Spark Suite"
+            "value" : "Parte de Spark Sundry"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Parte di Spark Suite"
+            "value" : "Parte di Spark Sundry"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Spark Suiteの一部"
+            "value" : "Spark Sundryの一部"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Parte do Spark Suite"
+            "value" : "Parte da Spark Sundry"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Spark Suite 的一部分"
+            "value" : "Spark Sundry 的一部分"
           }
         }
       }

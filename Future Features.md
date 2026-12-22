@@ -127,4 +127,4 @@ Agreed with Sam on Nov 17, 2026; added to the same day and on Nov 18:
 
 **Back burner**
 
-- Spark Suite bundle, if other Spark apps get paid tiers
+- Spark Sundry bundle, if other Spark apps get paid tiers
