@@ -70,7 +70,7 @@ Polish for real work. A formatting toolbar, conditional formatting with color sc
 
 Privacy by default. No account required. No analytics. Your spreadsheets stay on your device.
 
-Part of the Spark Suite: small, sharp productivity tools.
+Part of Spark Sundry: small, sharp productivity tools.
 
 Requirements: macOS 14 or later.
 

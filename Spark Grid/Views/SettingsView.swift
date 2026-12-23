@@ -98,8 +98,6 @@ struct SettingsView: View {
         linkRow(String(localized: "Privacy policy"), systemImage: "hand.raised") {
           LegalLinks.openPrivacy()
         }
-        SparkDialogDivider()
-        linkRow("Spark Suite", systemImage: "square.grid.2x2") { LegalLinks.openSparkSuite() }
       }
       Spacer(minLength: 0)
     }

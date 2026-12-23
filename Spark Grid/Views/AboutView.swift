@@ -115,13 +115,10 @@ struct AboutView: View {
           .foregroundStyle(SparkStyle.secondaryLabel)
           .padding(.top, 4)
 
-        Button(action: LegalLinks.openSparkSuite) {
-          Text("Part of the Spark Suite")
-            .font(.sparkBody(size: 10, weight: 500))
-            .foregroundStyle(SparkStyle.accent)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
+        Text("Part of Spark Sundry")
+          .font(.sparkBody(size: 10, weight: 500))
+          .foregroundStyle(SparkStyle.secondaryLabel)
+          .padding(.top, 8)
       }
       .frame(maxWidth: .infinity)
     }
